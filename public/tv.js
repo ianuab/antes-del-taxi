@@ -605,7 +605,7 @@ function abrirCartaSuerte(d) {
     estado: nombreDe(d.jugadorId),
   });
   setTimeout(() => {
-    if (Date.now() < S.carta.suerteHasta) return;
+    if (Date.now() < S.carta.suerteHasta || S.carta.clave !== 'suerte') return;
     cerrarCarta();
     if (S.estado && S.estado.fase === 'jugando') revisarCarta(S.estado);
   }, MS_CARTA_SUERTE + 50);
@@ -680,6 +680,7 @@ function onEstado(e) {
 // estos eventos solo disparan animaciones.
 
 function onDados(d) {
+  S.carta.suerteHasta = 0; // una tirada nueva termina el momento de la carta anterior
   cerrarCarta();
   Sonido.dados();
   mostrarDados(d.d1, d.d2, true);
