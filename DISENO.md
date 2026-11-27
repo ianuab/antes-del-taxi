@@ -146,6 +146,12 @@ efecto de la casilla y pasar `turno.fase` a `decidir`.
    es de esa sala, se ignora y se crea un jugador nuevo: guardad siempre el `jugadorId` que llega
    en `unido`.
 
+### Notas F2
+1. **Comprar** emite `compra` y después `pago` (jugador → banco). Todo movimiento de dinero emite `pago`.
+2. **Fallar dobles en Sin batería**: llega `dados` con `desde === hasta` y, tras la animación, el turno pasa sin entrar en `decidir`.
+3. **Ir a Sin batería** (casilla 30 o 3 dobles): la ficha salta a la casilla 10 en `estado`, no camina. Con 3 dobles, `dados` llega con `desde === hasta`.
+4. Tras `pagar_salida` o `usar_powerbank`, `turno.fase` pasa a `tirar`.
+
 ## 7. Fases de trabajo (parar y probar al final de cada una)
 | Fase | Ian (backend) | Joan (frontend) |
 |---|---|---|
