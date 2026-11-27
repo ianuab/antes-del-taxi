@@ -17,6 +17,15 @@ const MS_AUTO_FIN = 2000; // en "decidir" sin nada que decidir, el turno acaba s
 const COMPRABLES = ['local', 'transporte', 'servicio'];
 const CARCEL = CASILLAS.find((c) => c.tipo === 'carcel').id;
 const MULTA_CARCEL = CASILLAS[CARCEL].multa;
+const CARTA_POWERBANK = cartas.planb.find((c) => c.accion === 'salir_carcel');
+const barajar = (arr) => {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const k = Math.floor(Math.random() * (i + 1));
+    [a[i], a[k]] = [a[k], a[i]];
+  }
+  return a;
+};
 const GRUPOS = {}; // grupo → [ids de casilla]
 for (const c of CASILLAS) if (c.grupo) (GRUPOS[c.grupo] = GRUPOS[c.grupo] || []).push(c.id);
 
@@ -45,6 +54,7 @@ class Partida {
     this.finEn = null;
     this.temporizador = null;
     this.resultado = null; // datos de `fin`
+    this.mazos = { planb: barajar(cartas.planb), whatsapp: barajar(cartas.whatsapp) };
   }
 
   // ---------- utilidades ----------
@@ -257,6 +267,7 @@ class Partida {
     const j = this.jugador(jugadorId);
     if (!j.powerbank) return { ok: false, msg: 'No tienes powerbank' };
     j.powerbank = false;
+    this.mazos.planb.push(CARTA_POWERBANK);
     this.salirCarcel(j, 'usa el powerbank 🔋');
     this.fijarFase('tirar');
     return { ok: true, msg: 'Powerbank usado: ahora tira' };
@@ -306,6 +317,8 @@ class Partida {
     j.dinero = 0;
     j.arruinado = true;
     j.enCarcel = false;
+    if (j.powerbank) this.mazos.planb.push(CARTA_POWERBANK);
+    j.powerbank = false;
     for (const [id, p] of Object.entries(this.propiedades)) if (p.dueno === j.id) delete this.propiedades[id];
     this.aviso(`💸 ${j.nombre} se ha arruinado: sus locales vuelven al banco`);
     const vivos = this.jugadores.filter((x) => !x.arruinado);
@@ -389,12 +402,63 @@ class Partida {
         this.enviarACarcel(j);
         break;
       case 'carta':
-        // F3: robar carta de c.mazo y ejecutar su acción
+        if (this.robarCarta(j, c.mazo)) return; // la carta ha movido la ficha y ya aplicó la nueva casilla
         break;
       default: // salida, carcel (de visita), parking: no pasa nada
         break;
     }
     this.fijarFase('decidir');
+  }
+
+  /** Roba una carta y ejecuta su acción. Devuelve true si ha movido la ficha (y ya aplicó la casilla). */
+  robarCarta(j, mazo) {
+    const m = this.mazos[mazo];
+    const carta = m.shift();
+    if (!carta) return false;
+    if (carta.accion !== 'salir_carcel') m.push(carta); // el powerbank se lo queda el jugador
+    this.emitir('carta', { jugadorId: j.id, mazo, texto: carta.texto });
+    this.aviso(`${j.nombre}: ${carta.texto}`);
+    const otros = this.jugadores.filter((o) => o.id !== j.id && !o.arruinado);
+    switch (carta.accion) {
+      case 'dinero':
+        if (carta.importe > 0) this.pagar(null, j, carta.importe, carta.texto);
+        else this.pagar(j, null, -carta.importe, carta.texto);
+        return false;
+      case 'cobrar_a_todos':
+        for (const o of otros) this.pagar(o, j, carta.importe, carta.texto);
+        return false;
+      case 'pagar_a_todos':
+        for (const o of otros) if (!j.arruinado) this.pagar(j, o, carta.importe, carta.texto);
+        return false;
+      case 'carcel':
+        this.enviarACarcel(j);
+        return false;
+      case 'salir_carcel':
+        j.powerbank = true;
+        return false;
+      case 'ir_a':
+        return this.moverA(j, carta.casilla);
+      case 'transporte_cercano': {
+        let k = j.posicion;
+        do k = (k + 1) % N; while (CASILLAS[k].tipo !== 'transporte');
+        return this.moverA(j, k);
+      }
+      case 'mover':
+        j.posicion = (((j.posicion + carta.pasos) % N) + N) % N;
+        this.aplicarCasilla(j);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Avanza directamente hasta `destino` (cobra la Salida si pasa por ella) y aplica la casilla. */
+  moverA(j, destino) {
+    if (j.arruinado || this.fase !== 'jugando') return false;
+    if (destino <= j.posicion) this.cobrarSalida(j);
+    j.posicion = destino;
+    this.aplicarCasilla(j);
+    return true;
   }
 
   /** Fin de la acción del jugador: vuelve a tirar si sacó dobles, si no siguiente turno. */

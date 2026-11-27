@@ -6,7 +6,7 @@ const assert = require('assert');
 const { spawn } = require('child_process');
 const path = require('path');
 const { io } = require('socket.io-client');
-const { Partida, tablero } = require('../game');
+const { Partida, tablero, cartas } = require('../game');
 
 const R = tablero.reglas;
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,11 +31,11 @@ async function pruebaPartida() {
   ok('lobby, unirse, reconectar y empezar');
 
   assert.equal(p.tirar(b.id).ok, false);
-  tiradas = [3, 4];
+  tiradas = [4, 6];
   assert.equal(p.tirar(a.id).ok, true);
   assert.equal(p.estadoPublico().turno.fase, 'animando');
   await esperar(5);
-  assert.equal(a.posicion, 7);
+  assert.equal(a.posicion, 10);
   assert.equal(p.estadoPublico().turno.fase, 'decidir');
   assert.equal(p.estadoPublico().turno.autoFinEn, 1);
   p.pasar(a.id);
@@ -44,7 +44,7 @@ async function pruebaPartida() {
   assert.equal(p.turno.jugadorId, b.id);
   assert.equal(p.turno.fase, 'tirar');
   assert.equal(p.estadoPublico().turno.autoFinEn, null);
-  ok('no puedes tirar fuera de turno; mover 3+4; pasar → turno de Joan (sin doble salto)');
+  ok('no puedes tirar fuera de turno; mover 4+6; pasar → turno de Joan (sin doble salto)');
 
   tiradas = [2, 2];
   p.tirar(b.id);
@@ -54,12 +54,12 @@ async function pruebaPartida() {
   assert.equal(p.turno.fase, 'tirar');
   ok('dobles → vuelve a tirar');
 
-  b.posicion = 38;
-  tiradas = [1, 3];
+  b.posicion = 37;
+  tiradas = [1, 2];
   const dinero = b.dinero;
   p.tirar(b.id);
   await esperar(5);
-  assert.equal(b.posicion, 2);
+  assert.equal(b.posicion, 0);
   assert.equal(b.dinero, dinero + tablero.casillas[0].cobro);
   assert.ok(eventos.some(([ev, d]) => ev === 'pago' && d.a === b.id && d.de === null));
   ok('pasar por la Salida cobra ' + tablero.casillas[0].cobro + ' €');
@@ -231,14 +231,14 @@ async function pruebaF2() {
 
   // 3 dobles seguidos → Sin batería
   p.empezarTurno(a);
-  a.posicion = 0;
-  await tirada(a, 1, 1); // → 2
+  a.posicion = 1;
+  await tirada(a, 1, 1); // → 3 (suyo)
   p.pasar(a.id);
   assert.equal(p.turno.fase, 'tirar');
-  await tirada(a, 2, 2); // → 6
+  await tirada(a, 3, 3); // → 9
   p.pasar(a.id);
   assert.equal(p.turno.jugadorId, a.id);
-  await tirada(a, 3, 3);
+  await tirada(a, 2, 2);
   assert.equal(a.posicion, 10);
   assert.equal(a.enCarcel, true);
   p.pasar(a.id);
@@ -330,6 +330,51 @@ async function pruebaF2() {
   assert.equal(fw.ultimo.id, w1.id);
   ok('restanteS llega a 0 → fin con ganador por patrimonio');
   w.destruir();
+
+  // Cartas
+  const ev5 = [];
+  const t5 = [];
+  const k = new Partida('CART', 30, { emitir: (ev, d) => ev5.push([ev, d]), dado: () => t5.shift(), msPaso: 0, msExtra: 0, msAutoFin: 30 });
+  const k1 = k.unirse('Ian').jugador;
+  const k2 = k.unirse('Joan').jugador;
+  k.empezar();
+  const carta = async (j, desde, mazo, accion, extra = {}) => {
+    k.mazos[mazo].unshift(cartas[mazo].find((c) => c.accion === accion && Object.entries(extra).every(([a, b]) => c[a] === b)));
+    k.empezarTurno(j);
+    j.posicion = desde;
+    const casilla = tablero.casillas.findIndex((c, i) => i > desde && c.tipo === 'carta' && c.mazo === mazo);
+    const dd = casilla - desde;
+    t5.push(1, dd - 1);
+    k.tirar(j.id);
+    await esperar(5);
+  };
+  let din = k1.dinero;
+  await carta(k1, 0, 'whatsapp', 'dinero', { importe: 50 }); // → 2
+  assert.equal(k1.dinero, din + 50);
+  assert.ok(ev5.some(([ev, d]) => ev === 'carta' && d.mazo === 'whatsapp'));
+  din = k1.dinero;
+  const din2 = k2.dinero;
+  await carta(k1, 0, 'whatsapp', 'cobrar_a_todos');
+  assert.equal(k1.dinero, din + 20);
+  assert.equal(k2.dinero, din2 - 20);
+  await carta(k1, 0, 'planb', 'ir_a', { casilla: 31 }); // 7 → Sutton
+  assert.equal(k1.posicion, 31);
+  assert.equal(k.estadoPublico().turno.puedeComprar, true);
+  din = k1.dinero;
+  await carta(k1, 30 - 30 + 20, 'planb', 'ir_a', { casilla: 0 }); // 22 → Salida
+  assert.equal(k1.posicion, 0);
+  assert.equal(k1.dinero, din + tablero.casillas[0].cobro);
+  await carta(k1, 30, 'planb', 'transporte_cercano'); // 36 → 5 (pasa Salida)
+  assert.equal(k1.posicion, 5);
+  await carta(k1, 0, 'planb', 'mover'); // 7 → 4 impuesto
+  assert.equal(k1.posicion, 4);
+  await carta(k1, 0, 'planb', 'carcel');
+  assert.equal(k1.enCarcel, true);
+  k1.enCarcel = false;
+  await carta(k1, 0, 'planb', 'salir_carcel');
+  assert.equal(k1.powerbank, true);
+  ok('cartas: dinero, cobrar a todos, ir a, Salida, transporte cercano, retroceder, cárcel, powerbank');
+  k.destruir();
 }
 
 // ---------------------------------------------------------------- 2) Servidor + sockets
