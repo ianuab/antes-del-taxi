@@ -308,6 +308,28 @@ async function pruebaF2() {
   assert.equal(q.tirar(x.id).ok, false);
   ok('solo queda 1 sin arruinarse → fin con ranking');
   q.destruir();
+
+  // Tiempo límite
+  let reloj = 1000000;
+  const ev4 = [];
+  const w = new Partida('TIEM', 5, { emitir: (ev, d) => ev4.push([ev, d]), ahora: () => reloj });
+  const w1 = w.unirse('Ian').jugador;
+  const w2 = w.unirse('Joan').jugador;
+  w.empezar();
+  w2.dinero += 300;
+  reloj += 4 * 60 * 1000;
+  w.tick();
+  assert.equal(w.fase, 'jugando');
+  assert.equal(w.estadoPublico().restanteS, 60);
+  reloj += 60 * 1000;
+  w.tick();
+  assert.equal(w.fase, 'fin');
+  assert.equal(w.estadoPublico().restanteS, 0);
+  const fw = ev4.find(([ev]) => ev === 'fin')[1];
+  assert.equal(fw.ganador.id, w2.id);
+  assert.equal(fw.ultimo.id, w1.id);
+  ok('restanteS llega a 0 → fin con ganador por patrimonio');
+  w.destruir();
 }
 
 // ---------------------------------------------------------------- 2) Servidor + sockets

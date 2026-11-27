@@ -67,6 +67,7 @@ function entrarComoTv(socket, sala) {
   socket.data = { rol: 'tv', codigo: sala.codigo };
   socket.emit('sala', datosSala(sala));
   socket.emit('estado', sala.partida.estadoPublico());
+  if (sala.partida.resultado) socket.emit('fin', sala.partida.resultado);
 }
 
 // ---------- Socket.IO ----------
@@ -116,6 +117,7 @@ io.on('connection', (socket) => {
     socket.data = { rol: 'jugador', codigo: sala.codigo, jugadorId: j.id };
     sala.sockets.set(j.id, socket.id);
     socket.emit('unido', { jugadorId: j.id, color: j.color, ficha: j.ficha, fase: sala.partida.fase });
+    if (sala.partida.resultado) socket.emit('fin', sala.partida.resultado);
   });
 
   const ACCIONES = {

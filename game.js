@@ -438,6 +438,10 @@ class Partida {
   // ---------- reloj ----------
   /** Lo llama server.js cada segundo: tiempo agotado, turnos automáticos y estado. */
   tick() {
+    if (this.fase === 'jugando' && this.finEn && this.ahora() >= this.finEn) {
+      this.terminar(); // se acaba el tiempo: gana el mayor patrimonio
+      return;
+    }
     if (this.fase === 'jugando' && this.turno && FASES_ESPERA.includes(this.turno.fase)) {
       const ahora = this.ahora();
       const j = this.jugadorTurno();
