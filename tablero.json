@@ -1,0 +1,396 @@
+{
+ "grupos": {
+  "marron": {
+   "color": "#8b5a2b",
+   "nombre": "Comida rápida"
+  },
+  "celeste": {
+   "color": "#7fd6ff",
+   "nombre": "Bares del Raval"
+  },
+  "rosa": {
+   "color": "#ff5fb8",
+   "nombre": "Born"
+  },
+  "naranja": {
+   "color": "#ff9a3c",
+   "nombre": "Gràcia"
+  },
+  "rojo": {
+   "color": "#ff4b4b",
+   "nombre": "Salas"
+  },
+  "amarillo": {
+   "color": "#ffd23c",
+   "nombre": "Port Olímpic"
+  },
+  "verde": {
+   "color": "#3ccf7a",
+   "nombre": "Tuset"
+  },
+  "azul": {
+   "color": "#3c6bff",
+   "nombre": "VIP"
+  }
+ },
+ "reglas": {
+  "dinero_inicial": 1500,
+  "turno_segundos": 40,
+  "alquiler_transporte": [
+   25,
+   50,
+   100,
+   200
+  ],
+  "multiplicador_servicio": [
+   4,
+   10
+  ],
+  "grupo_completo_x": 2,
+  "reformas": [
+   {
+    "nivel": 1,
+    "nombre": "Terraza",
+    "emoji": "🪑",
+    "x": 5
+   },
+   {
+    "nivel": 2,
+    "nombre": "DJ",
+    "emoji": "🎧",
+    "x": 15
+   },
+   {
+    "nivel": 3,
+    "nombre": "Zona VIP",
+    "emoji": "💎",
+    "x": 30
+   }
+  ],
+  "coste_reforma_pct": 0.5
+ },
+ "casillas": [
+  {
+   "id": 0,
+   "tipo": "salida",
+   "nombre": "Empieza la previa",
+   "cobro": 200,
+   "emoji": "🚕"
+  },
+  {
+   "id": 1,
+   "tipo": "local",
+   "nombre": "Döner Raval",
+   "grupo": "marron",
+   "precio": 60,
+   "alquiler": 2,
+   "emoji": "🥙"
+  },
+  {
+   "id": 2,
+   "tipo": "carta",
+   "mazo": "whatsapp",
+   "nombre": "Grupo de WhatsApp",
+   "emoji": "💬"
+  },
+  {
+   "id": 3,
+   "tipo": "local",
+   "nombre": "Pizza Gràcia",
+   "grupo": "marron",
+   "precio": 60,
+   "alquiler": 4,
+   "emoji": "🍕"
+  },
+  {
+   "id": 4,
+   "tipo": "impuesto",
+   "nombre": "Entrada VIP",
+   "importe": 200,
+   "emoji": "🎟️"
+  },
+  {
+   "id": 5,
+   "tipo": "transporte",
+   "nombre": "Metro L3",
+   "precio": 200,
+   "emoji": "🚇"
+  },
+  {
+   "id": 6,
+   "tipo": "local",
+   "nombre": "Bar Marsella",
+   "grupo": "celeste",
+   "precio": 100,
+   "alquiler": 6,
+   "emoji": "🍺"
+  },
+  {
+   "id": 7,
+   "tipo": "carta",
+   "mazo": "planb",
+   "nombre": "Plan B",
+   "emoji": "🎲"
+  },
+  {
+   "id": 8,
+   "tipo": "local",
+   "nombre": "Bar Calders",
+   "grupo": "celeste",
+   "precio": 100,
+   "alquiler": 6,
+   "emoji": "🍺"
+  },
+  {
+   "id": 9,
+   "tipo": "local",
+   "nombre": "Dow Jones",
+   "grupo": "celeste",
+   "precio": 120,
+   "alquiler": 8,
+   "emoji": "📈"
+  },
+  {
+   "id": 10,
+   "tipo": "carcel",
+   "nombre": "Sin batería",
+   "emoji": "🔋",
+   "multa": 50
+  },
+  {
+   "id": 11,
+   "tipo": "local",
+   "nombre": "El Xampanyet",
+   "grupo": "rosa",
+   "precio": 140,
+   "alquiler": 10,
+   "emoji": "🥂"
+  },
+  {
+   "id": 12,
+   "tipo": "servicio",
+   "nombre": "Reparto 24h",
+   "precio": 150,
+   "emoji": "🛵"
+  },
+  {
+   "id": 13,
+   "tipo": "local",
+   "nombre": "Paradiso",
+   "grupo": "rosa",
+   "precio": 140,
+   "alquiler": 10,
+   "emoji": "🍸"
+  },
+  {
+   "id": 14,
+   "tipo": "local",
+   "nombre": "Rubí Bar",
+   "grupo": "rosa",
+   "precio": 160,
+   "alquiler": 12,
+   "emoji": "🍸"
+  },
+  {
+   "id": 15,
+   "tipo": "transporte",
+   "nombre": "NitBus",
+   "precio": 200,
+   "emoji": "🚌"
+  },
+  {
+   "id": 16,
+   "tipo": "local",
+   "nombre": "Plaça del Sol",
+   "grupo": "naranja",
+   "precio": 180,
+   "alquiler": 14,
+   "emoji": "☀️"
+  },
+  {
+   "id": 17,
+   "tipo": "carta",
+   "mazo": "whatsapp",
+   "nombre": "Grupo de WhatsApp",
+   "emoji": "💬"
+  },
+  {
+   "id": 18,
+   "tipo": "local",
+   "nombre": "Bar Canigó",
+   "grupo": "naranja",
+   "precio": 180,
+   "alquiler": 14,
+   "emoji": "🍺"
+  },
+  {
+   "id": 19,
+   "tipo": "local",
+   "nombre": "La Cerveteca",
+   "grupo": "naranja",
+   "precio": 200,
+   "alquiler": 16,
+   "emoji": "🍻"
+  },
+  {
+   "id": 20,
+   "tipo": "parking",
+   "nombre": "Terraza",
+   "emoji": "🌙"
+  },
+  {
+   "id": 21,
+   "tipo": "local",
+   "nombre": "Apolo",
+   "grupo": "rojo",
+   "precio": 220,
+   "alquiler": 18,
+   "emoji": "🎤"
+  },
+  {
+   "id": 22,
+   "tipo": "carta",
+   "mazo": "planb",
+   "nombre": "Plan B",
+   "emoji": "🎲"
+  },
+  {
+   "id": 23,
+   "tipo": "local",
+   "nombre": "Razzmatazz",
+   "grupo": "rojo",
+   "precio": 220,
+   "alquiler": 18,
+   "emoji": "🎸"
+  },
+  {
+   "id": 24,
+   "tipo": "local",
+   "nombre": "Sala Upload",
+   "grupo": "rojo",
+   "precio": 240,
+   "alquiler": 20,
+   "emoji": "🔊"
+  },
+  {
+   "id": 25,
+   "tipo": "transporte",
+   "nombre": "Parada de taxi",
+   "precio": 200,
+   "emoji": "🚖"
+  },
+  {
+   "id": 26,
+   "tipo": "local",
+   "nombre": "Opium",
+   "grupo": "amarillo",
+   "precio": 260,
+   "alquiler": 22,
+   "emoji": "🪩"
+  },
+  {
+   "id": 27,
+   "tipo": "local",
+   "nombre": "Pacha",
+   "grupo": "amarillo",
+   "precio": 260,
+   "alquiler": 22,
+   "emoji": "🍒"
+  },
+  {
+   "id": 28,
+   "tipo": "servicio",
+   "nombre": "VTC",
+   "precio": 150,
+   "emoji": "🚘"
+  },
+  {
+   "id": 29,
+   "tipo": "local",
+   "nombre": "Shôko",
+   "grupo": "amarillo",
+   "precio": 280,
+   "alquiler": 24,
+   "emoji": "🪩"
+  },
+  {
+   "id": 30,
+   "tipo": "ve_carcel",
+   "nombre": "¡Se te muere el móvil!",
+   "emoji": "📵"
+  },
+  {
+   "id": 31,
+   "tipo": "local",
+   "nombre": "Sutton",
+   "grupo": "verde",
+   "precio": 300,
+   "alquiler": 26,
+   "emoji": "🪩"
+  },
+  {
+   "id": 32,
+   "tipo": "local",
+   "nombre": "Bling Bling",
+   "grupo": "verde",
+   "precio": 300,
+   "alquiler": 26,
+   "emoji": "💎"
+  },
+  {
+   "id": 33,
+   "tipo": "carta",
+   "mazo": "whatsapp",
+   "nombre": "Grupo de WhatsApp",
+   "emoji": "💬"
+  },
+  {
+   "id": 34,
+   "tipo": "local",
+   "nombre": "Twenties",
+   "grupo": "verde",
+   "precio": 320,
+   "alquiler": 28,
+   "emoji": "🪩"
+  },
+  {
+   "id": 35,
+   "tipo": "transporte",
+   "nombre": "Bicing",
+   "precio": 200,
+   "emoji": "🚲"
+  },
+  {
+   "id": 36,
+   "tipo": "carta",
+   "mazo": "planb",
+   "nombre": "Plan B",
+   "emoji": "🎲"
+  },
+  {
+   "id": 37,
+   "tipo": "local",
+   "nombre": "Carpe Diem",
+   "grupo": "azul",
+   "precio": 350,
+   "alquiler": 35,
+   "emoji": "👑"
+  },
+  {
+   "id": 38,
+   "tipo": "impuesto",
+   "nombre": "Ropero",
+   "importe": 100,
+   "emoji": "🧥"
+  },
+  {
+   "id": 39,
+   "tipo": "local",
+   "nombre": "Eclipse",
+   "grupo": "azul",
+   "precio": 400,
+   "alquiler": 50,
+   "emoji": "🌌"
+  }
+ ]
+}

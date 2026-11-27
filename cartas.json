@@ -1,0 +1,83 @@
+{
+ "planb": [
+  {
+   "texto": "Te meten en la lista VIP: avanza hasta Sutton",
+   "accion": "ir_a",
+   "casilla": 31
+  },
+  {
+   "texto": "Se te ha acabado la batería del todo: ve a Sin batería",
+   "accion": "carcel"
+  },
+  {
+   "texto": "Coges un taxi hasta la Salida y cobras 200 €",
+   "accion": "ir_a",
+   "casilla": 0
+  },
+  {
+   "texto": "Encuentras 20 € en la chaqueta",
+   "accion": "dinero",
+   "importe": 20
+  },
+  {
+   "texto": "Multa por hacer ruido al salir: −50 €",
+   "accion": "dinero",
+   "importe": -50
+  },
+  {
+   "texto": "Avanza hasta la próxima parada de transporte",
+   "accion": "transporte_cercano"
+  },
+  {
+   "texto": "Retrocede 3 casillas: te has dejado el móvil",
+   "accion": "mover",
+   "pasos": -3
+  },
+  {
+   "texto": "Sal gratis de Sin batería (powerbank)",
+   "accion": "salir_carcel"
+  }
+ ],
+ "whatsapp": [
+  {
+   "texto": "Bizum de un amigo: +50 €",
+   "accion": "dinero",
+   "importe": 50
+  },
+  {
+   "texto": "Pagas la ronda de refrescos: −40 €",
+   "accion": "dinero",
+   "importe": -40
+  },
+  {
+   "texto": "Es tu cumpleaños: cada jugador te paga 20 €",
+   "accion": "cobrar_a_todos",
+   "importe": 20
+  },
+  {
+   "texto": "Te has dejado la chaqueta en el ropero: −30 €",
+   "accion": "dinero",
+   "importe": -30
+  },
+  {
+   "texto": "Ganas el concurso de baile: +100 €",
+   "accion": "dinero",
+   "importe": 100
+  },
+  {
+   "texto": "Invitas a todos a patatas: pagas 10 € a cada jugador",
+   "accion": "pagar_a_todos",
+   "importe": 10
+  },
+  {
+   "texto": "Quedada en Plaça del Sol: avanza hasta allí",
+   "accion": "ir_a",
+   "casilla": 16
+  },
+  {
+   "texto": "Devolución de la entrada: +60 €",
+   "accion": "dinero",
+   "importe": 60
+  }
+ ]
+}
