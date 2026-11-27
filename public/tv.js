@@ -367,13 +367,13 @@ function pintarRanking(e) {
     const textos = crear('div', 'r-textos');
     textos.append(crear('span', 'r-nombre', j.nombre));
     const n = locales[j.id] || 0;
-    const detalles = [n === 0 ? 'Sin locales' : n === 1 ? '1 local' : `${n} locales`];
+    const detalles = [`💶 ${euros(j.dinero)} en efectivo`, n === 0 ? 'sin locales' : n === 1 ? '1 local' : `${n} locales`];
     if (j.enCarcel) detalles.push('sin batería');
     if (j.conectado === false) detalles.push('desconectado');
     if (j.arruinado) detalles.splice(0, detalles.length, 'En bancarrota');
     textos.append(crear('span', 'r-detalle', detalles.join(', ')));
 
-    li.append(chipFicha(j), textos, crear('span', 'r-dinero', euros(j.dinero)));
+    li.append(chipFicha(j), textos, crear('span', 'r-dinero', euros(j.patrimonio ?? j.dinero)));
     return li;
   });
   $('#ranking').replaceChildren(...filas);
