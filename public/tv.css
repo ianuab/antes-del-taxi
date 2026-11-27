@@ -1,0 +1,104 @@
+body.tv { overflow: hidden; }
+
+.pantalla {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 40px;
+  animation: entrar 0.4s ease;
+}
+.caja { text-align: center; max-width: 640px; }
+.caja.ancha { max-width: 900px; position: relative; z-index: 2; }
+
+.logo { display: flex; align-items: center; justify-content: center; gap: 22px; margin-bottom: 18px; }
+.logo .taxi { font-size: 110px; filter: drop-shadow(0 0 30px rgba(255, 210, 60, 0.6)); animation: latido 2.2s infinite; }
+.logo h1 { font-size: 64px; line-height: 0.95; text-align: left; letter-spacing: 1px; }
+.logo h1 em { font-size: 92px; text-shadow: 0 0 30px rgba(255, 210, 60, 0.5); }
+.lema { color: var(--suave); font-size: 20px; margin-bottom: 34px; }
+.caja h2 { font-size: 26px; margin-bottom: 16px; }
+.fila { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+input[type=time] {
+  font: 800 30px 'Manrope', sans-serif; color: var(--texto);
+  background: rgba(0, 0, 0, 0.35); border: 2px solid var(--borde); border-radius: 14px;
+  padding: 8px 16px; color-scheme: dark;
+}
+.o { margin: 26px 0 12px; color: var(--suave); }
+
+/* ----------------------------------------------------------- lobby */
+.lobby-grid { display: grid; grid-template-columns: auto 1fr; gap: 60px; align-items: center; max-width: 1200px; }
+.qr-caja { background: #fff; color: #0b0620; padding: 22px; border-radius: 28px; text-align: center; box-shadow: 0 0 80px rgba(255, 210, 60, 0.35); }
+.qr-caja img { width: 340px; height: 340px; display: block; }
+.codigo-label { font-size: 15px; margin-top: 8px; }
+.codigo { font: 900 64px 'Unbounded', sans-serif; letter-spacing: 10px; }
+.mini-logo { font-size: 28px; margin-bottom: 18px; }
+.lobby-info h2 { font-size: 40px; margin-bottom: 8px; }
+.chips { list-style: none; display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; min-height: 52px; }
+.chips li {
+  padding: 10px 18px; border-radius: 999px; font-weight: 800; font-size: 20px;
+  background: rgba(255, 255, 255, 0.08); border: 2px solid currentColor;
+  animation: entrar 0.3s ease;
+}
+.btn.grande { font-size: 24px; padding: 18px 34px; }
+.reglas { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.reglas div { background: var(--vidrio); border: 1px solid var(--borde); border-radius: 14px; padding: 12px 14px; font-size: 15px; color: var(--suave); }
+.reglas b { color: var(--texto); }
+
+/* ------------------------------------------------------------ juego */
+#juego { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr 340px; }
+#mapa { width: 100%; height: 100%; display: block; }
+#panel {
+  background: linear-gradient(180deg, rgba(22, 12, 53, 0.95), rgba(11, 6, 32, 0.98));
+  border-left: 1px solid var(--borde);
+  padding: 20px;
+  display: flex; flex-direction: column; gap: 10px;
+  overflow: hidden;
+}
+.reloj-caja { text-align: center; padding-bottom: 8px; }
+#reloj { font: 900 72px 'Unbounded', sans-serif; color: var(--taxi); text-shadow: 0 0 30px rgba(255, 210, 60, 0.45); line-height: 1; }
+#reloj.cierre { color: #ff5f7a; text-shadow: 0 0 30px rgba(255, 80, 120, 0.7); animation: latido 0.8s infinite; }
+#franja { font-weight: 800; font-size: 18px; margin: 6px 0 12px; }
+.barra { position: relative; height: 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); margin: 0 4px 22px; }
+.barra span { position: absolute; top: 14px; font-size: 11px; color: var(--suave); }
+#barra-progreso { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--bar), var(--disco) 55%, var(--comida)); width: 0; transition: width 0.2s linear; }
+#restante { font-size: 13px; color: var(--suave); }
+#panel h3 { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--suave); margin-top: 6px; }
+#ranking { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+#ranking li {
+  display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05);
+  border-left: 5px solid currentColor; transition: transform 0.3s;
+}
+#ranking .pos { font: 900 16px 'Unbounded', sans-serif; color: var(--suave); }
+#ranking .n { font-weight: 800; color: var(--texto); font-size: 17px; }
+#ranking .n small { display: block; font-weight: 600; font-size: 12px; color: var(--suave); }
+#ranking .v { font: 800 18px 'Unbounded', sans-serif; color: var(--texto); }
+#ranking li.off { opacity: 0.5; }
+#feed { list-style: none; display: flex; flex-direction: column; gap: 6px; flex: 1; overflow: hidden; }
+#feed li { font-size: 14px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); animation: entrar 0.3s ease; }
+.sala-mini { font-size: 13px; color: var(--suave); text-align: center; }
+#qr-mini { width: 110px; align-self: center; border-radius: 10px; border: 4px solid #fff; }
+
+#evento {
+  position: fixed; left: calc((100% - 340px) / 2); top: 24px; transform: translateX(-50%);
+  background: linear-gradient(135deg, #2a1260, #47108a);
+  border: 3px solid var(--taxi); border-radius: 22px;
+  padding: 18px 30px; text-align: center;
+  box-shadow: 0 0 60px rgba(255, 210, 60, 0.45);
+  animation: entrar 0.3s ease;
+  max-width: 70%;
+}
+#evento .t { font: 900 34px 'Unbounded', sans-serif; color: var(--taxi); }
+#evento .s { font-size: 20px; font-weight: 700; margin-top: 4px; }
+#evento .cuenta { font: 900 46px 'Unbounded', sans-serif; }
+
+/* -------------------------------------------------------------- fin */
+#fin { flex-direction: column; overflow: hidden; }
+.fin-titulo { font-size: 54px; margin-bottom: 28px; }
+#podio { display: flex; align-items: flex-end; justify-content: center; gap: 18px; margin-bottom: 26px; }
+.escalon { width: 190px; border-radius: 18px 18px 0 0; padding: 14px; text-align: center; background: rgba(255, 255, 255, 0.07); border-top: 6px solid currentColor; animation: entrar 0.6s ease both; }
+.escalon .medalla { font-size: 46px; }
+.escalon .n { font: 800 22px 'Unbounded', sans-serif; color: var(--texto); }
+.escalon .v { font-weight: 800; color: var(--suave); }
+#fin-textos { display: grid; gap: 12px; margin-bottom: 28px; font-size: 22px; }
+#fin-textos div { background: var(--vidrio); border: 1px solid var(--borde); padding: 14px 20px; border-radius: 16px; }
+.taxi-llega { position: absolute; top: 30px; font-size: 90px; animation: taxi 3s ease-out both; }
+@keyframes taxi { from { left: -150px; } to { left: calc(50% - 50px); } }

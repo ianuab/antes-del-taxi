@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Antes del Taxi · Pantalla</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚕</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="comun.css" />
+  <link rel="stylesheet" href="tv.css" />
+</head>
+<body class="tv">
+  <!-- 1. Configuración -->
+  <section id="config" class="pantalla">
+    <div class="caja">
+      <div class="logo"><span class="taxi">🚕</span><h1>ANTES DEL<br /><em>TAXI</em></h1></div>
+      <p class="lema">El Monopoly de la previa. La partida dura lo que dura la previa.</p>
+      <h2>¿A qué hora os vais?</h2>
+      <div class="fila">
+        <input type="time" id="hora-salida" />
+        <button id="btn-hora" class="btn">Crear partida</button>
+      </div>
+      <p class="o">o una partida rápida:</p>
+      <div class="fila rapidas">
+        <button class="btn sec" data-min="5">⚡ Demo 5 min</button>
+        <button class="btn sec" data-min="15">15 min</button>
+        <button class="btn sec" data-min="30">30 min</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Sala de espera -->
+  <section id="lobby" class="pantalla oculto">
+    <div class="lobby-grid">
+      <div class="qr-caja">
+        <img id="qr" alt="QR para unirse" />
+        <p class="codigo-label">o entra en <strong id="url-corta"></strong> con el código</p>
+        <div id="codigo" class="codigo"></div>
+      </div>
+      <div class="lobby-info">
+        <h1 class="mini-logo">🚕 ANTES DEL <em>TAXI</em></h1>
+        <h2>Escanead el QR con el móvil</h2>
+        <p class="lema">Sin instalar nada. La noche va de 20:00 a 06:00 en <strong id="lobby-min"></strong> minutos reales.</p>
+        <ul id="lobby-jugadores" class="chips"></ul>
+        <button id="btn-empezar" class="btn grande" disabled>Esperando jugadores…</button>
+        <div class="reglas">
+          <div><b>🔑 Compra locales</b> desde el móvil. Puedes quitárselos a otro pagando un 50 % más.</div>
+          <div><b>🕗 La hora manda:</b> 🍺 bares al principio, 🪩 discotecas a medianoche y 🍔 comida al final.</div>
+          <div><b>📣 Pon reclamos</b> (RR. PP., 2×1, DJ) para atraer a la gente.</div>
+          <div><b>🚪 Portero:</b> de vez en cuando alguien decide adónde va la cola. ¡Convencedle!</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Juego -->
+  <section id="juego" class="oculto">
+    <canvas id="mapa"></canvas>
+    <aside id="panel">
+      <div class="reloj-caja">
+        <div id="reloj">20:00</div>
+        <div id="franja">🍺 Hora de bares</div>
+        <div class="barra"><div id="barra-progreso"></div>
+          <span style="left:0">20h</span><span style="left:40%">00h</span><span style="left:70%">03h</span><span style="right:0">06h</span>
+        </div>
+        <div id="restante"></div>
+      </div>
+      <h3>Ranking</h3>
+      <ol id="ranking"></ol>
+      <h3>En directo</h3>
+      <ul id="feed"></ul>
+      <div class="sala-mini">Sala <b id="codigo-mini"></b> · únete con el QR</div>
+      <img id="qr-mini" alt="" />
+    </aside>
+    <div id="evento" class="oculto"></div>
+  </section>
+
+  <!-- 4. Fin -->
+  <section id="fin" class="pantalla oculto">
+    <div class="taxi-llega">🚕</div>
+    <div class="caja ancha">
+      <h1 class="fin-titulo">¡Ha llegado el taxi!</h1>
+      <div id="podio"></div>
+      <div id="fin-textos"></div>
+      <button class="btn" onclick="location.reload()">Nueva partida</button>
+    </div>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="tv.js"></script>
+</body>
+</html>

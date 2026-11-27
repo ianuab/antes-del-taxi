@@ -1,0 +1,14 @@
+[
+  {"id": "b1", "nombre": "Bar Marsella", "tipo": "bar", "x": 450, "y": 440, "zona": "Raval"},
+  {"id": "b2", "nombre": "El Xampanyet", "tipo": "bar", "x": 590, "y": 415, "zona": "Born"},
+  {"id": "b3", "nombre": "Paradiso", "tipo": "bar", "x": 710, "y": 470, "zona": "Born"},
+  {"id": "b4", "nombre": "Bar Calders", "tipo": "bar", "x": 250, "y": 400, "zona": "Sant Antoni"},
+  {"id": "b5", "nombre": "Dow Jones", "tipo": "bar", "x": 460, "y": 300, "zona": "Eixample"},
+  {"id": "d1", "nombre": "Sutton", "tipo": "disco", "x": 280, "y": 110, "zona": "Tuset"},
+  {"id": "d2", "nombre": "Twenties", "tipo": "disco", "x": 380, "y": 150, "zona": "Sant Gervasi"},
+  {"id": "d3", "nombre": "Opium", "tipo": "disco", "x": 820, "y": 500, "zona": "Port Olímpic"},
+  {"id": "d4", "nombre": "Razzmatazz", "tipo": "disco", "x": 880, "y": 260, "zona": "Poblenou"},
+  {"id": "c1", "nombre": "Bacoa", "tipo": "comida", "x": 620, "y": 245, "zona": "Eixample"},
+  {"id": "c2", "nombre": "Döner Raval", "tipo": "comida", "x": 300, "y": 520, "zona": "Raval"},
+  {"id": "c3", "nombre": "Pizza Gràcia", "tipo": "comida", "x": 520, "y": 140, "zona": "Gràcia"}
+]
