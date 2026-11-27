@@ -55,6 +55,8 @@ class Partida {
     this.temporizador = null;
     this.resultado = null; // datos de `fin`
     this.mazos = { planb: barajar(cartas.planb), whatsapp: barajar(cartas.whatsapp) };
+    this.tratos = []; // { id, de, a, doy: {dinero, casillas}, pido: {dinero, casillas}, expira }
+    this.siguienteTrato = 1;
   }
 
   // ---------- utilidades ----------
@@ -244,10 +246,109 @@ class Partida {
     return { ok: true, msg: `Has comprado ${c.nombre}` };
   }
 
-  reformar(jugadorId /* , casilla */) {
+  reformar(jugadorId, casillaId) {
     const err = this.comprobarTurno(jugadorId, ['tirar', 'decidir', 'carcel']);
     if (err) return { ok: false, msg: err };
-    return { ok: false, msg: 'Las reformas llegan en la fase 3' };
+    const j = this.jugador(jugadorId);
+    const c = CASILLAS[casillaId];
+    const p = this.propiedades[casillaId];
+    if (!c || !p || p.dueno !== j.id) return { ok: false, msg: 'Ese local no es tuyo' };
+    if (c.tipo !== 'local') return { ok: false, msg: 'Solo se reforman locales' };
+    if (!this.tieneGrupo(j.id, c.grupo)) return { ok: false, msg: 'Necesitas todo el grupo de color' };
+    if (p.nivel >= R.reformas.length) return { ok: false, msg: 'Ya tiene la reforma máxima' };
+    const coste = this.costeReforma(casillaId);
+    if (j.dinero < coste) return { ok: false, msg: `Necesitas ${coste} €` };
+    const ref = R.reformas[p.nivel];
+    this.pagar(j, null, coste, `Reforma de ${c.nombre}`);
+    p.nivel += 1;
+    this.emitir('reforma', { jugadorId: j.id, casilla: c.id, nivel: p.nivel });
+    this.aviso(`${ref.emoji} ${j.nombre} pone ${ref.nombre} en ${c.nombre}: alquiler ×${ref.x}`);
+    if (this.turno.fase === 'decidir') this.fijarFase('decidir'); // recalcula el fin automático
+    else this.emitirEstado();
+    return { ok: true, msg: `${ref.nombre} en ${c.nombre}` };
+  }
+
+  // ---------- tratos entre jugadores (en cualquier momento de la partida) ----------
+  /** Normaliza { dinero, casillas } y comprueba que `dueno` lo tiene. Devuelve texto de error o null. */
+  revisarLote(lote, dueno) {
+    if (lote.dinero > dueno.dinero) return `${dueno.nombre} no tiene ${lote.dinero} €`;
+    for (const id of lote.casillas) {
+      const p = this.propiedades[id];
+      if (!p || p.dueno !== dueno.id) return `${CASILLAS[id] ? CASILLAS[id].nombre : 'Ese sitio'} no es de ${dueno.nombre}`;
+    }
+    return null;
+  }
+
+  limpiarLote(lote) {
+    const l = lote || {};
+    const dinero = Math.max(0, Math.floor(Number(l.dinero) || 0));
+    const casillas = [...new Set((Array.isArray(l.casillas) ? l.casillas : []).map(Number))]
+      .filter((id) => Number.isInteger(id) && CASILLAS[id] && COMPRABLES.includes(CASILLAS[id].tipo));
+    return { dinero, casillas };
+  }
+
+  describirLote(l) {
+    const partes = l.casillas.map((id) => `${CASILLAS[id].emoji} ${CASILLAS[id].nombre}`);
+    if (l.dinero) partes.push(`${l.dinero} €`);
+    return partes.length ? partes.join(' + ') : 'nada';
+  }
+
+  proponerTrato(jugadorId, datos = {}) {
+    if (this.fase !== 'jugando') return { ok: false, msg: 'La partida no está en marcha' };
+    const de = this.jugador(jugadorId);
+    const a = this.jugador(datos.a);
+    if (!de || de.arruinado) return { ok: false, msg: 'No puedes hacer tratos' };
+    if (!a || a.id === de.id || a.arruinado) return { ok: false, msg: 'Elige otro jugador' };
+    if (this.tratos.some((t) => t.de === de.id)) return { ok: false, msg: 'Ya tienes un trato esperando respuesta' };
+    const doy = this.limpiarLote(datos.doy);
+    const pido = this.limpiarLote(datos.pido);
+    if (!doy.dinero && !doy.casillas.length && !pido.dinero && !pido.casillas.length) {
+      return { ok: false, msg: 'El trato está vacío' };
+    }
+    const err = this.revisarLote(doy, de) || this.revisarLote(pido, a);
+    if (err) return { ok: false, msg: err };
+    const t = { id: this.siguienteTrato++, de: de.id, a: a.id, doy, pido, expira: this.ahora() + R.trato_segundos * 1000 };
+    this.tratos.push(t);
+    this.emitir('trato', { tipo: 'propuesto', id: t.id, de: de.id, a: a.id });
+    this.aviso(`🤝 ${de.nombre} propone a ${a.nombre}: ${this.describirLote(doy)} ⇄ ${this.describirLote(pido)}`);
+    this.emitirEstado();
+    return { ok: true, msg: `Trato enviado a ${a.nombre}` };
+  }
+
+  responderTrato(jugadorId, datos = {}) {
+    const t = this.tratos.find((x) => x.id === Number(datos.id));
+    if (!t) return { ok: false, msg: 'Ese trato ya no existe' };
+    const esDestino = t.a === jugadorId;
+    const esAutor = t.de === jugadorId;
+    if (!esDestino && !esAutor) return { ok: false, msg: 'Este trato no es tuyo' };
+    this.tratos = this.tratos.filter((x) => x !== t);
+    const de = this.jugador(t.de), a = this.jugador(t.a);
+    if (esAutor || !datos.acepta) {
+      this.emitir('trato', { tipo: esAutor ? 'cancelado' : 'rechazado', id: t.id, de: t.de, a: t.a });
+      this.aviso(esAutor ? `🤝 ${de.nombre} retira su trato` : `🙅 ${a.nombre} rechaza el trato de ${de.nombre}`);
+      this.emitirEstado();
+      return { ok: true, msg: esAutor ? 'Trato retirado' : 'Trato rechazado' };
+    }
+    // Aceptado: se vuelve a comprobar (puede haber cambiado algo mientras tanto)
+    const err = (de.arruinado || a.arruinado) ? 'Uno de los dos está en bancarrota'
+      : this.revisarLote(t.doy, de) || this.revisarLote(t.pido, a);
+    if (err) {
+      this.emitir('trato', { tipo: 'fallido', id: t.id, de: t.de, a: t.a });
+      this.emitirEstado();
+      return { ok: false, msg: `No se puede cerrar: ${err}` };
+    }
+    if (t.doy.dinero) this.pagar(de, a, t.doy.dinero, 'Trato');
+    if (t.pido.dinero) this.pagar(a, de, t.pido.dinero, 'Trato');
+    for (const id of t.doy.casillas) this.propiedades[id].dueno = a.id;
+    for (const id of t.pido.casillas) this.propiedades[id].dueno = de.id;
+    // Los tratos pendientes que dependían de estos locales ya no valen
+    const movidos = new Set([...t.doy.casillas, ...t.pido.casillas]);
+    this.tratos = this.tratos.filter((x) => ![...x.doy.casillas, ...x.pido.casillas].some((id) => movidos.has(id)));
+    this.emitir('trato', { tipo: 'aceptado', id: t.id, de: t.de, a: t.a });
+    this.aviso(`✅ ¡Trato cerrado! ${de.nombre} da ${this.describirLote(t.doy)} y ${a.nombre} da ${this.describirLote(t.pido)}`);
+    if (this.turno && this.turno.fase === 'decidir') this.fijarFase('decidir');
+    else this.emitirEstado();
+    return { ok: true, msg: '¡Trato cerrado!' };
   }
 
   pagarSalida(jugadorId) {
@@ -320,6 +421,7 @@ class Partida {
     if (j.powerbank) this.mazos.planb.push(CARTA_POWERBANK);
     j.powerbank = false;
     for (const [id, p] of Object.entries(this.propiedades)) if (p.dueno === j.id) delete this.propiedades[id];
+    this.tratos = this.tratos.filter((t) => t.de !== j.id && t.a !== j.id);
     this.aviso(`💸 ${j.nombre} se ha arruinado: sus locales vuelven al banco`);
     const vivos = this.jugadores.filter((x) => !x.arruinado);
     if (vivos.length <= 1) this.terminar();
@@ -506,6 +608,14 @@ class Partida {
       this.terminar(); // se acaba el tiempo: gana el mayor patrimonio
       return;
     }
+    const caducados = this.tratos.filter((t) => this.ahora() >= t.expira);
+    if (caducados.length) {
+      this.tratos = this.tratos.filter((t) => !caducados.includes(t));
+      for (const t of caducados) {
+        this.emitir('trato', { tipo: 'caducado', id: t.id, de: t.de, a: t.a });
+        this.aviso(`⌛ El trato de ${this.jugador(t.de).nombre} a ${this.jugador(t.a).nombre} ha caducado`);
+      }
+    }
     if (this.fase === 'jugando' && this.turno && FASES_ESPERA.includes(this.turno.fase)) {
       const ahora = this.ahora();
       const j = this.jugadorTurno();
@@ -577,6 +687,10 @@ class Partida {
         patrimonio: this.patrimonio(j),
       })),
       propiedades: this.propiedades,
+      tratos: this.tratos.map((t) => ({
+        id: t.id, de: t.de, a: t.a, doy: t.doy, pido: t.pido,
+        quedan: Math.max(0, Math.ceil((t.expira - ahora) / 1000)),
+      })),
     };
   }
 }

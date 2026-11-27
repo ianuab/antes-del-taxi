@@ -67,7 +67,8 @@
     "x": 30
    }
   ],
-  "coste_reforma_pct": 0.5
+  "coste_reforma_pct": 0.5,
+  "trato_segundos": 30
  },
  "casillas": [
   {

@@ -100,6 +100,42 @@
         <summary>Mis locales <span id="mis-locales-n" class="contador-locales">0</span></summary>
         <ul id="lista-locales" class="lista-locales"></ul>
       </details>
+      <!-- Trato que me proponen (aparece encima de todo) -->
+      <div id="trato-entrante" class="trato-entrante" hidden>
+        <p class="te-titulo">🤝 <span id="te-de"></span> te propone un trato</p>
+        <div class="te-lotes">
+          <div><small>Te da</small><p id="te-doy"></p></div>
+          <div><small>Te pide</small><p id="te-pido"></p></div>
+        </div>
+        <div class="botones-fila">
+          <button type="button" id="te-rechazar" class="boton boton-borde">Rechazar</button>
+          <button type="button" id="te-aceptar" class="boton boton-taxi">Aceptar</button>
+        </div>
+        <p id="te-quedan" class="cuenta"></p>
+      </div>
+
+      <details id="tratos" class="mis-locales">
+        <summary>🤝 Tratos <span id="tratos-n" class="contador-locales" hidden>!</span></summary>
+        <div class="tratos-cuerpo">
+          <div id="mi-trato" class="mi-trato" hidden>
+            <p>Esperando a <b id="mt-a"></b>… <span id="mt-quedan"></span></p>
+            <p class="nota" id="mt-texto"></p>
+            <button type="button" id="mt-retirar" class="boton boton-borde">Retirar trato</button>
+          </div>
+          <form id="form-trato" class="form-trato">
+            <label>Con<select id="ft-jugador"></select></label>
+            <fieldset><legend>Tú das</legend>
+              <div id="ft-doy" class="ft-locales"></div>
+              <label class="ft-dinero">+ <input id="ft-doy-dinero" type="number" min="0" step="10" inputmode="numeric" placeholder="0"> €</label>
+            </fieldset>
+            <fieldset><legend>Tú pides</legend>
+              <div id="ft-pido" class="ft-locales"></div>
+              <label class="ft-dinero">+ <input id="ft-pido-dinero" type="number" min="0" step="10" inputmode="numeric" placeholder="0"> €</label>
+            </fieldset>
+            <button type="submit" class="boton boton-taxi">Proponer trato</button>
+          </form>
+        </div>
+      </details>
       <p id="mi-casilla" class="mi-casilla"></p>
     </section>
 

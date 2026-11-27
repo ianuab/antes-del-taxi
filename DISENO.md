@@ -162,3 +162,27 @@ efecto de la casilla y pasar `turno.fase` a `decidir`.
 
 Cuando una fase funciona en local: commit → push → Render: Manual Deploy → Deploy latest commit
 (https://antes-del-taxi.onrender.com).
+
+
+## 8. Mejoras (rama `mejoras`, no desplegada en la presentación)
+
+### Reformas
+En tu turno (fases `tirar`, `decidir` o `carcel`), con el grupo de color completo:
+`reformar { casilla }` → nivel 1 🪑 Terraza (alquiler ×5), 2 🎧 DJ (×15), 3 💎 Zona VIP (×30).
+Cuesta el 50 % del precio del local. Emite `reforma { jugadorId, casilla, nivel }` + `aviso`.
+En el móvil: botón dentro de «Mis locales».
+
+### Tratos entre jugadores (en cualquier momento, no solo en tu turno)
+| Dirección | Evento | Datos |
+|---|---|---|
+| Móvil → S | `proponer_trato` | `{ a: jugadorId, doy: { dinero, casillas: [ids] }, pido: { dinero, casillas: [ids] } }` |
+| Móvil → S | `responder_trato` | `{ id, acepta }` (el autor también puede usarlo para retirar el suyo) |
+| S → sala | `trato` | `{ tipo: propuesto \| aceptado \| rechazado \| cancelado \| caducado \| fallido, id, de, a }` |
+
+- `estado.tratos` = `[{ id, de, a, doy, pido, quedan }]`. Caducan a los `reglas.trato_segundos` (30 s).
+- 1 trato pendiente por jugador. Al aceptarlo se vuelve a comprobar que todo sigue siendo de quien
+  era y que hay dinero; si no, `fallido`.
+- Los locales cambian de dueño con su nivel de reforma.
+- En el móvil: sección «🤝 Tratos» (formulario + trato pendiente) y una tarjeta Aceptar/Rechazar
+  que aparece encima de todo cuando te proponen uno. En la TV sale en el feed.
+- Pruebas: `node pruebas/prueba-tratos.js`.

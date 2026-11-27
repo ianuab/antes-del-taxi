@@ -127,6 +127,8 @@ io.on('connection', (socket) => {
     reformar: (p, id, d) => p.reformar(id, Number(d && d.casilla)),
     pagar_salida: (p, id) => p.pagarSalida(id),
     usar_powerbank: (p, id) => p.usarPowerbank(id),
+    proponer_trato: (p, id, d) => p.proponerTrato(id, d || {}),
+    responder_trato: (p, id, d) => p.responderTrato(id, d || {}),
   };
   for (const [evento, accion] of Object.entries(ACCIONES)) {
     socket.on(evento, (datos) => {

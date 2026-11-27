@@ -262,6 +262,23 @@ function pintarMisLocales(e, yo) {
     const alquiler = crear('span', 'll-alquiler', alquilerActual(c, p, props, yo.id));
     alquiler.append(crear('small', null, 'de alquiler'));
     li.append(crear('span', 'll-franja'), crear('span', 'll-emoji', c.emoji), textos, alquiler);
+    // Reformas: solo locales con el grupo completo
+    const R = S.tablero.reglas;
+    if (p.nivel > 0 && R.reformas[p.nivel - 1]) textos.firstChild.append(crear('span', 'll-nivel', R.reformas[p.nivel - 1].emoji.repeat(1)));
+    const delGrupo = c.grupo ? S.tablero.casillas.filter((o) => o.grupo === c.grupo) : [];
+    const completo = c.tipo === 'local' && delGrupo.every((o) => props[o.id] && props[o.id].dueno === yo.id);
+    if (completo && p.nivel < R.reformas.length) {
+      const sig = R.reformas[p.nivel];
+      const coste = Math.round(c.precio * R.coste_reforma_pct);
+      const t = e.turno;
+      const enTurno = !!t && t.jugadorId === yo.id && ['tirar', 'decidir', 'carcel'].includes(t.fase);
+      const b = crear('button', 'btn-reformar', enTurno ? `${sig.emoji} Poner ${sig.nombre} · ${euros(coste)} (alquiler ×${sig.x})` : `${sig.emoji} ${sig.nombre}: solo en tu turno`);
+      b.type = 'button';
+      b.disabled = !enTurno || yo.dinero < coste || S.enviando;
+      b.addEventListener('click', () => { vibrar(40); accion('reformar', { casilla: c.id }); });
+      li.classList.add('con-reforma');
+      li.append(b);
+    }
     return li;
   });
   if (!items.length) items.push(crear('li', 'vacio', 'Todavía no tienes locales: cómpralos cuando caigas en uno libre.'));
@@ -270,6 +287,7 @@ function pintarMisLocales(e, yo) {
 
 function pintarJuego(e, yo) {
   pintarMisLocales(e, yo);
+  pintarTratos(e, yo);
   // Barra superior
   $('.barra').style.setProperty('--color', yo.color);
   pintarChip($('#yo-ficha'), yo);
@@ -382,6 +400,124 @@ function onResultado(r) {
   if (S.estado) onEstado(S.estado);
 }
 
+// ---------- Tratos entre jugadores ----------
+function textoLote(l) {
+  const partes = (l.casillas || []).map((id) => {
+    const c = S.tablero.casillas[id];
+    return c ? `${c.emoji} ${c.nombre}` : '';
+  });
+  if (l.dinero) partes.push(euros(l.dinero));
+  return partes.length ? partes.join(' + ') : 'nada';
+}
+
+function casillasDe(e, jugadorId) {
+  return Object.entries(e.propiedades || {})
+    .filter(([, p]) => p.dueno === jugadorId)
+    .map(([id]) => S.tablero.casillas[id])
+    .filter(Boolean)
+    .sort((a, b) => a.id - b.id);
+}
+
+function pintarChecks(cont, casillas, nombre) {
+  const marcados = new Set([...cont.querySelectorAll('input:checked')].map((i) => Number(i.value)));
+  const firma = casillas.map((c) => c.id).join(',');
+  if (cont.dataset.firma === firma) return; // no repintar mientras se edita
+  cont.dataset.firma = firma;
+  if (!casillas.length) { cont.replaceChildren(crear('span', 'vacio', `${nombre} no tiene locales`)); return; }
+  cont.replaceChildren(...casillas.map((c) => {
+    const l = crear('label');
+    const grupo = c.grupo && S.tablero.grupos[c.grupo];
+    if (grupo) l.style.setProperty('--grupo', grupo.color);
+    const i = crear('input');
+    i.type = 'checkbox';
+    i.value = c.id;
+    i.checked = marcados.has(c.id);
+    l.append(i, `${c.emoji} ${c.nombre}`);
+    return l;
+  }));
+}
+
+function pintarTratos(e, yo) {
+  const tratos = e.tratos || [];
+  const otros = e.jugadores.filter((j) => j.id !== yo.id && !j.arruinado);
+
+  // 1) Trato que me proponen
+  const entrante = tratos.find((t) => t.a === yo.id);
+  const caja = $('#trato-entrante');
+  if (entrante) {
+    if (caja.dataset.id !== String(entrante.id)) { caja.dataset.id = entrante.id; vibrar([120, 60, 120, 60, 120]); }
+    const de = jugadorDe(entrante.de);
+    $('#te-de').textContent = de ? `${de.ficha} ${de.nombre}` : 'Alguien';
+    $('#te-doy').textContent = textoLote(entrante.doy);
+    $('#te-pido').textContent = textoLote(entrante.pido);
+    $('#te-quedan').textContent = `Caduca en ${entrante.quedan} s`;
+    caja.hidden = false;
+  } else {
+    caja.hidden = true;
+    caja.dataset.id = '';
+  }
+
+  // 2) Mi trato pendiente
+  const mio = tratos.find((t) => t.de === yo.id);
+  $('#mi-trato').hidden = !mio;
+  $('#form-trato').hidden = !!mio || yo.arruinado;
+  if (mio) {
+    const a = jugadorDe(mio.a);
+    $('#mt-a').textContent = a ? a.nombre : '…';
+    $('#mt-quedan').textContent = `${mio.quedan} s`;
+    $('#mt-texto').textContent = `Das ${textoLote(mio.doy)} · pides ${textoLote(mio.pido)}`;
+  }
+  $('#tratos-n').hidden = !entrante;
+
+  // 3) Formulario
+  const sel = $('#ft-jugador');
+  const firmaSel = otros.map((j) => j.id + j.nombre).join('|');
+  if (sel.dataset.firma !== firmaSel) {
+    const actual = sel.value;
+    sel.dataset.firma = firmaSel;
+    sel.replaceChildren(...otros.map((j) => { const o = crear('option', null, `${j.ficha} ${j.nombre}`); o.value = j.id; return o; }));
+    if (otros.some((j) => j.id === actual)) sel.value = actual;
+  }
+  const otro = otros.find((j) => j.id === sel.value);
+  pintarChecks($('#ft-doy'), casillasDe(e, yo.id), 'Tú');
+  pintarChecks($('#ft-pido'), otro ? casillasDe(e, otro.id) : [], otro ? otro.nombre : 'Nadie');
+}
+
+function iniciarTratos() {
+  $('#ft-jugador').addEventListener('change', () => {
+    $('#ft-pido').dataset.firma = '';
+    if (S.estado && S.yo) onEstado(S.estado);
+  });
+  $('#form-trato').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const leer = (sel) => [...document.querySelectorAll(`${sel} input:checked`)].map((i) => Number(i.value));
+    const datos = {
+      a: $('#ft-jugador').value,
+      doy: { casillas: leer('#ft-doy'), dinero: Number($('#ft-doy-dinero').value) || 0 },
+      pido: { casillas: leer('#ft-pido'), dinero: Number($('#ft-pido-dinero').value) || 0 },
+    };
+    if (!datos.a) return toast('No hay nadie con quien tratar');
+    S.ultimaAccion = 'proponer_trato';
+    S.socket.emit('proponer_trato', datos);
+    $('#ft-doy-dinero').value = '';
+    $('#ft-pido-dinero').value = '';
+    for (const i of document.querySelectorAll('#form-trato input[type=checkbox]')) i.checked = false;
+  });
+  const responder = (acepta) => {
+    const id = Number($('#trato-entrante').dataset.id);
+    if (!id) return;
+    S.ultimaAccion = 'responder_trato';
+    S.socket.emit('responder_trato', { id, acepta });
+    $('#trato-entrante').hidden = true;
+  };
+  $('#te-aceptar').addEventListener('click', () => { vibrar(40); responder(true); });
+  $('#te-rechazar').addEventListener('click', () => responder(false));
+  $('#mt-retirar').addEventListener('click', () => {
+    const mio = S.estado && (S.estado.tratos || []).find((t) => soyYo(t.de));
+    if (mio) S.socket.emit('responder_trato', { id: mio.id, acepta: false });
+  });
+}
+
 function soyYo(id) { return !!S.yo && id === S.yo.jugadorId; }
 function esMiTurno() { return !!S.estado && !!S.estado.turno && soyYo(S.estado.turno.jugadorId); }
 function jugadorDe(id) { return S.estado && S.estado.jugadores.find((j) => j.id === id); }
@@ -454,6 +590,7 @@ function configurarBotones() {
   $('#btn-pasar').addEventListener('click', () => accion('pasar'));
   $('#btn-pagar-salida').addEventListener('click', () => accion('pagar_salida'));
   $('#btn-powerbank').addEventListener('click', () => accion('usar_powerbank'));
+  iniciarTratos();
 }
 
 // ============================================================
