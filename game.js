@@ -44,6 +44,7 @@ class Partida {
     this.turno = null; // { jugadorId, fase, desde, limite, autoFin, doblesSeguidos, dobles, ultimaTirada }
     this.finEn = null;
     this.temporizador = null;
+    this.resultado = null; // datos de `fin`
   }
 
   // ---------- utilidades ----------
@@ -120,6 +121,7 @@ class Partida {
    * En "decidir", si no puede comprar ni reformar, el turno acaba solo a los MS_AUTO_FIN.
    */
   fijarFase(fase, extraMs = 0) {
+    if (this.fase !== 'jugando') return;
     clearTimeout(this.temporizador);
     this.temporizador = null;
     const ahora = this.ahora();
@@ -135,6 +137,7 @@ class Partida {
   }
 
   siguienteTurno() {
+    if (this.fase !== 'jugando') return;
     const i = this.jugadores.findIndex((j) => j.id === this.turno.jugadorId);
     for (let k = 1; k <= this.jugadores.length; k++) {
       const j = this.jugadores[(i + k) % this.jugadores.length];
@@ -193,6 +196,10 @@ class Partida {
     j.turnosCarcel++;
     if (j.turnosCarcel >= 3) {
       this.pagar(j, null, MULTA_CARCEL, 'Salir de Sin batería');
+      if (j.arruinado) {
+        if (this.fase === 'jugando') this.siguienteTurno();
+        return { ok: true, msg: 'No puedes pagar la salida: te has arruinado' };
+      }
       this.salirCarcel(j, `paga ${MULTA_CARCEL} € (tercer turno)`);
       this.animarDados(j, d1, d2, d1 + d2, () => this.aplicarCasilla(j));
       return { ok: true, msg: `${d1} + ${d2}: tercer turno, pagas ${MULTA_CARCEL} € y sales` };
@@ -282,13 +289,45 @@ class Partida {
     }, ms);
   }
 
-  /** Mueve dinero y emite `pago`. de/a = jugador o null (banco). */
+  /** Mueve dinero y emite `pago`. de/a = jugador o null (banco). Si `de` no llega → bancarrota. */
   pagar(de, a, importe, motivo) {
     if (importe <= 0) return;
-    if (de) de.dinero -= importe;
-    if (a) a.dinero += importe;
-    this.emitir('pago', { de: de ? de.id : null, a: a ? a.id : null, importe, motivo });
-    // F3: si `de` queda en negativo → bancarrota
+    const quiebra = de && de.dinero < importe;
+    const real = quiebra ? Math.max(0, de.dinero) : importe; // paga lo que tiene
+    if (de) de.dinero -= real;
+    if (a) a.dinero += real;
+    if (real > 0) this.emitir('pago', { de: de ? de.id : null, a: a ? a.id : null, importe: real, motivo });
+    if (quiebra) this.arruinar(de);
+  }
+
+  /** Bancarrota: dinero a 0, sus propiedades vuelven al banco y pasa a espectador. */
+  arruinar(j) {
+    if (j.arruinado) return;
+    j.dinero = 0;
+    j.arruinado = true;
+    j.enCarcel = false;
+    for (const [id, p] of Object.entries(this.propiedades)) if (p.dueno === j.id) delete this.propiedades[id];
+    this.aviso(`💸 ${j.nombre} se ha arruinado: sus locales vuelven al banco`);
+    const vivos = this.jugadores.filter((x) => !x.arruinado);
+    if (vivos.length <= 1) this.terminar();
+    else this.emitirEstado();
+  }
+
+  /** Fin de la partida: ranking por patrimonio y evento `fin`. */
+  terminar() {
+    if (this.fase === 'fin') return;
+    this.fase = 'fin';
+    clearTimeout(this.temporizador);
+    this.temporizador = null;
+    const ranking = this.jugadores
+      .map((j) => ({ id: j.id, nombre: j.nombre, color: j.color, ficha: j.ficha,
+        dinero: j.dinero, patrimonio: this.patrimonio(j), arruinado: j.arruinado }))
+      .sort((x, y) => y.patrimonio - x.patrimonio);
+    ranking.forEach((r, i) => { r.puesto = i + 1; });
+    this.resultado = { ranking, ganador: ranking[0], ultimo: ranking[ranking.length - 1] };
+    this.aviso(`🚕 ¡Ha llegado el taxi! Gana ${ranking[0].ficha} ${ranking[0].nombre}`);
+    this.emitir('fin', this.resultado);
+    this.emitirEstado();
   }
 
   cobrarSalida(j) {

@@ -263,6 +263,51 @@ async function pruebaF2() {
   assert.equal(b.turnosCarcel, 1);
   ok('turno automático en Sin batería intenta dobles');
   p.destruir();
+
+  // Bancarrota: 3 jugadores, Joan no puede pagar el alquiler
+  const ev3 = [];
+  const t3 = [];
+  const q = new Partida('BANC', 30, { emitir: (ev, d) => ev3.push([ev, d]), dado: () => t3.shift(), msPaso: 0, msExtra: 0, msAutoFin: 30 });
+  const [x, y, z] = ['Ian', 'Joan', 'Pau'].map((n) => q.unirse(n).jugador);
+  q.empezar();
+  q.propiedades[39] = { dueno: x.id, nivel: 0 };
+  q.propiedades[37] = { dueno: y.id, nivel: 0 };
+  q.empezarTurno(y);
+  y.posicion = 36;
+  y.dinero = 10;
+  const dx = x.dinero;
+  t3.push(1, 2);
+  q.tirar(y.id);
+  await esperar(5); // → 39 Eclipse, alquiler 50
+  assert.equal(y.arruinado, true);
+  assert.equal(y.dinero, 0);
+  assert.equal(x.dinero, dx + 10);
+  assert.equal(q.propiedades[37], undefined);
+  assert.equal(q.fase, 'jugando');
+  await esperar(50);
+  assert.equal(q.turno.jugadorId, z.id);
+  q.pasar(z.id);
+  q.empezarTurno(x);
+  q.terminarAccion();
+  assert.equal(q.turno.jugadorId, z.id, 'se salta al arruinado');
+  ok('bancarrota: dinero 0, locales al banco, se salta su turno');
+
+  // Solo queda 1 → fin
+  q.empezarTurno(z);
+  z.posicion = 36;
+  z.dinero = 5;
+  t3.push(1, 2);
+  q.tirar(z.id);
+  await esperar(5);
+  assert.equal(q.fase, 'fin');
+  const fin = ev3.find(([ev]) => ev === 'fin')[1];
+  assert.equal(fin.ganador.id, x.id);
+  assert.equal(fin.ranking.length, 3);
+  assert.ok(fin.ranking[0].patrimonio >= fin.ranking[1].patrimonio);
+  assert.equal(q.estadoPublico().fase, 'fin');
+  assert.equal(q.tirar(x.id).ok, false);
+  ok('solo queda 1 sin arruinarse → fin con ranking');
+  q.destruir();
 }
 
 // ---------------------------------------------------------------- 2) Servidor + sockets
