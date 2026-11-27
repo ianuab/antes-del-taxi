@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1030">
+  <title>Antes del Taxi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="movil.css">
+</head>
+<body>
+  <main id="app">
+
+    <!-- 1. Unirse -->
+    <section id="p-unirse" class="pantalla activa" aria-labelledby="titulo-unirse">
+      <div class="placa" aria-label="Antes del Taxi">
+        <span class="placa-negro">ANTES DEL</span><span class="placa-amarillo">TAXI</span>
+        <span class="placa-luz" aria-hidden="true"></span>
+      </div>
+      <h1 id="titulo-unirse" class="visualmente-oculto">Unirse a una partida</h1>
+      <form id="form-unirse" class="form-unirse">
+        <label for="codigo">Código de la sala</label>
+        <input id="codigo" name="codigo" class="input-codigo" maxlength="4" required
+               autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
+        <label for="nombre">Tu nombre</label>
+        <input id="nombre" name="nombre" maxlength="16" required autocomplete="nickname" placeholder="Cómo te llaman">
+        <button type="submit" id="btn-unirse" class="boton boton-taxi">Entrar</button>
+      </form>
+      <p class="nota">El código sale en la tele, debajo del QR.</p>
+    </section>
+
+    <!-- 2. Esperando a que empiece -->
+    <section id="p-espera" class="pantalla" aria-labelledby="titulo-espera">
+      <span id="espera-ficha" class="chip-ficha chip-enorme"></span>
+      <h1 id="titulo-espera" class="titulo">Ya estás dentro</h1>
+      <p class="nota">Mira la tele: la partida empieza cuando estéis todos.</p>
+      <ul id="espera-lista" class="espera-lista" aria-live="polite"></ul>
+    </section>
+
+    <!-- 3. Partida -->
+    <section id="p-juego" class="pantalla" aria-label="Partida">
+      <header class="barra">
+        <span id="yo-ficha" class="chip-ficha"></span>
+        <strong id="yo-nombre" class="yo-nombre"></strong>
+        <span id="yo-dinero" class="yo-dinero">0 €</span>
+      </header>
+
+      <div class="zona-accion">
+        <!-- Mi turno: tirar -->
+        <div id="panel-tirar" class="panel" hidden>
+          <button type="button" id="btn-tirar" class="btn-tirar">🎲 TIRAR</button>
+          <p class="cuenta"><span id="tirar-quedan">40</span> s para tirar</p>
+        </div>
+
+        <!-- Mi turno: la ficha se mueve -->
+        <div id="panel-animando" class="panel" hidden>
+          <p id="texto-dados" class="titulo">Tirando…</p>
+          <p class="nota">Mira cómo avanza tu ficha en la tele.</p>
+        </div>
+
+        <!-- Mi turno: decidir (F2: tarjeta COMPRAR / PASAR) -->
+        <div id="panel-decidir" class="panel" hidden>
+          <p class="nota">Has caído en</p>
+          <p id="decidir-casilla" class="titulo"></p>
+          <button type="button" id="btn-pasar" class="boton boton-taxi">Terminar turno</button>
+          <p class="cuenta"><span id="decidir-quedan">40</span> s</p>
+        </div>
+
+        <!-- Mi turno: Sin batería -->
+        <div id="panel-carcel" class="panel" hidden>
+          <p class="emoji-grande" aria-hidden="true">🔋</p>
+          <p class="titulo">Te has quedado sin batería</p>
+          <button type="button" id="btn-pagar-salida" class="boton boton-taxi">Pagar 50 €</button>
+          <button type="button" id="btn-powerbank" class="boton boton-borde" hidden>Usar powerbank</button>
+          <p class="cuenta"><span id="carcel-quedan">40</span> s</p>
+        </div>
+
+        <!-- Turno de otro -->
+        <div id="panel-otro" class="panel">
+          <span id="otro-ficha" class="chip-ficha chip-enorme"></span>
+          <p class="titulo">Turno de <span id="otro-nombre"></span>…</p>
+          <p class="cuenta-grande"><span id="otro-quedan">40</span> s</p>
+        </div>
+      </div>
+
+      <p id="mi-casilla" class="mi-casilla"></p>
+    </section>
+
+    <!-- 4. Final (F4) -->
+    <section id="p-fin" class="pantalla" aria-labelledby="titulo-fin">
+      <p class="emoji-grande" aria-hidden="true">🚕</p>
+      <h1 id="titulo-fin" class="titulo">¡Ha llegado el taxi!</h1>
+      <p class="nota">Mira el podio en la tele.</p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="conexion" class="conexion" role="status" hidden>Reconectando…</div>
+
+  <script src="movil.js"></script>
+</body>
+</html>

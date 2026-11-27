@@ -1,0 +1,267 @@
+/* ============================================================
+   Antes del Taxi: mando del móvil (mobile first)
+   ============================================================ */
+
+:root {
+  --noche: #0c1030;
+  --lila: #2b1458;
+  --casilla: #171b4a;
+  --casilla-claro: #232a6e;
+  --taxi: #ffd23c;
+  --negro: #000;
+  --luz: #f5f3ff;
+  --suave: #aaa7da;
+  --peligro: #ff4b4b;
+  --lliure: #45ff9a;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  color: var(--luz);
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 17px;
+  -webkit-tap-highlight-color: transparent;
+  background:
+    radial-gradient(ellipse 120% 60% at 0% 0%, var(--lila) 0%, transparent 70%),
+    var(--noche);
+  background-attachment: fixed;
+}
+
+button, input { font: inherit; }
+
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.pantalla {
+  display: none;
+  min-height: 100dvh;
+  padding: max(1.4rem, env(safe-area-inset-top)) 1.3rem max(1.4rem, env(safe-area-inset-bottom));
+}
+.pantalla.activa { display: flex; flex-direction: column; }
+
+.titulo {
+  margin: 0;
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 700;
+  font-size: 1.55rem;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.nota { margin: 0; color: var(--suave); }
+.emoji-grande { margin: 0; font-size: 4.5rem; line-height: 1; }
+
+/* ---------- Placa del taxi ---------- */
+.placa {
+  position: relative;
+  display: inline-flex;
+  align-self: center;
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 900;
+  font-size: clamp(1.15rem, 6.2vw, 2.4rem);
+  line-height: 1;
+  white-space: nowrap;
+  filter: drop-shadow(0 .16em 0 #000);
+}
+.placa-negro { background: var(--negro); color: var(--taxi); padding: .42em .4em .42em .55em; border-radius: .32em 0 0 .32em; }
+.placa-amarillo { background: var(--taxi); color: var(--negro); padding: .42em .55em .42em .4em; border-radius: 0 .32em .32em 0; }
+.placa-luz {
+  position: absolute;
+  top: -.42em;
+  right: 1em;
+  width: 1.1em;
+  height: .34em;
+  border-radius: .3em .3em .06em .06em;
+  background: var(--lliure);
+  box-shadow: 0 0 .5em var(--lliure);
+}
+
+/* ---------- Botones ---------- */
+.boton {
+  width: 100%;
+  min-height: 3.6rem;
+  border: 0;
+  border-radius: 1.1rem;
+  padding: .9rem 1.2rem;
+  font-weight: 800;
+  font-size: 1.2rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.boton-taxi { background: var(--taxi); color: var(--negro); box-shadow: 0 .3rem 0 #9c7a12; }
+.boton-taxi:active { transform: translateY(.2rem); box-shadow: 0 .1rem 0 #9c7a12; }
+.boton-borde { background: transparent; color: var(--luz); border: 2px solid rgba(245, 243, 255, .4); }
+.boton:disabled { opacity: .45; }
+.boton:focus-visible, input:focus-visible, .btn-tirar:focus-visible { outline: 3px solid var(--luz); outline-offset: 3px; }
+
+/* ---------- Fichas ---------- */
+.chip-ficha {
+  width: 2.6rem;
+  height: 2.6rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  background: var(--color, #555);
+  box-shadow: 0 0 0 3px var(--negro);
+}
+.chip-enorme { width: 6.5rem; height: 6.5rem; font-size: 3.6rem; box-shadow: 0 0 0 5px var(--negro), 0 0 2.5rem color-mix(in srgb, var(--color, #555) 45%, transparent); }
+
+/* ============================================================
+   1. Unirse
+   ============================================================ */
+#p-unirse { justify-content: center; gap: 2.4rem; }
+.form-unirse { display: flex; flex-direction: column; gap: .5rem; }
+.form-unirse label { font-weight: 700; color: var(--suave); margin-top: .7rem; }
+.form-unirse input {
+  width: 100%;
+  padding: .85rem 1rem;
+  border-radius: 1rem;
+  border: 2px solid var(--casilla-claro);
+  background: var(--casilla);
+  color: var(--luz);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.form-unirse input:focus { border-color: var(--taxi); outline: none; }
+.form-unirse .input-codigo {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 2.2rem;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--taxi);
+}
+.form-unirse .boton { margin-top: 1.4rem; }
+#p-unirse > .nota { text-align: center; }
+
+/* ============================================================
+   2. Esperando
+   ============================================================ */
+#p-espera { justify-content: center; align-items: center; text-align: center; gap: 1.1rem; }
+#p-espera .chip-enorme { margin-bottom: .6rem; }
+.espera-lista { list-style: none; margin: 1.2rem 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.espera-lista li {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .25rem .9rem .25rem .25rem;
+  border-radius: 999px;
+  background: var(--casilla);
+  font-weight: 700;
+}
+.espera-lista .chip-ficha { width: 2rem; height: 2rem; font-size: 1.1rem; box-shadow: 0 0 0 2px var(--negro); }
+
+/* ============================================================
+   3. Partida
+   ============================================================ */
+#p-juego { gap: 1rem; padding-top: max(.9rem, env(safe-area-inset-top)); }
+
+.barra {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .6rem .9rem .6rem .6rem;
+  border-radius: 1.2rem;
+  background: var(--casilla);
+  box-shadow: inset 0 -.25rem 0 var(--color, var(--taxi));
+}
+.yo-nombre { flex: 1; min-width: 0; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yo-dinero {
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 700;
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.zona-accion { flex: 1; display: grid; place-items: center; }
+.panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+.panel[hidden] { display: none; }
+
+.btn-tirar {
+  width: min(78vw, 52dvh, 22rem);
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: var(--taxi);
+  color: var(--negro);
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 900;
+  font-size: clamp(1.9rem, 10vw, 3rem);
+  box-shadow: 0 0 0 .5rem var(--negro), 0 1.1rem 0 .5rem #000, 0 0 4rem rgba(255, 210, 60, .45);
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: llamar 1.6s ease-in-out infinite;
+}
+.btn-tirar:active { transform: translateY(.7rem) scale(.98); box-shadow: 0 0 0 .5rem var(--negro), 0 .4rem 0 .5rem #000; animation: none; }
+.btn-tirar:disabled { opacity: .5; animation: none; }
+@keyframes llamar { 50% { transform: scale(1.04); } }
+
+.cuenta { margin: 0; color: var(--suave); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cuenta.urgente, .cuenta-grande.urgente { color: var(--peligro); }
+.cuenta-grande {
+  margin: 0;
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 700;
+  font-size: 2.6rem;
+  font-variant-numeric: tabular-nums;
+}
+#panel-tirar { gap: 2.4rem; }
+#panel-decidir .boton, #panel-carcel .boton { max-width: 22rem; }
+
+.mi-casilla { margin: 0; text-align: center; color: var(--suave); font-weight: 700; min-height: 1.4em; }
+
+/* ============================================================
+   4. Final
+   ============================================================ */
+#p-fin { justify-content: center; align-items: center; text-align: center; gap: 1rem; }
+
+/* ---------- Avisos ---------- */
+.toast {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 50;
+  padding: .9rem 1.1rem;
+  border-radius: 1rem;
+  background: var(--negro);
+  color: var(--luz);
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--taxi);
+}
+.conexion {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  padding: .5rem;
+  text-align: center;
+  font-weight: 800;
+  background: var(--peligro);
+  color: var(--negro);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+}

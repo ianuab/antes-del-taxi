@@ -1,0 +1,438 @@
+'use strict';
+/* ============================================================
+   Antes del Taxi: mando del móvil.
+   Protocolo de DISENO.md. Con ?demo=1 usa un servidor falso local
+   (abajo del todo) para probar sin el servidor de Ian.
+   ============================================================ */
+
+const PARAMS = new URLSearchParams(location.search);
+const DEMO = PARAMS.has('demo');
+const CLAVE = { id: 'adt_jugadorId', nombre: 'adt_nombre', codigo: 'adt_codigo' };
+
+const S = {
+  tablero: null,
+  socket: null,
+  yo: null,          // { jugadorId, color, ficha } del evento "unido"
+  estado: null,
+  eraMiTurno: false,
+  enviando: false,   // esperando "resultado" de una acción
+};
+
+// ---------- utilidades ----------
+const $ = (sel) => document.querySelector(sel);
+const formatoNum = new Intl.NumberFormat('es-ES');
+const euros = (n) => `${formatoNum.format(n)} €`;
+
+function crear(tag, clase, texto) {
+  const e = document.createElement(tag);
+  if (clase) e.className = clase;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+function pintarChip(el, j) {
+  el.textContent = j.ficha;
+  el.style.setProperty('--color', j.color);
+}
+
+let temporizadorToast;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(temporizadorToast);
+  temporizadorToast = setTimeout(() => { t.hidden = true; }, 3500);
+}
+
+function mostrar(nombre) {
+  for (const p of document.querySelectorAll('.pantalla')) {
+    p.classList.toggle('activa', p.id === `p-${nombre}`);
+  }
+}
+
+function irAFase(fase) {
+  if (fase === 'jugando') mostrar('juego');
+  else if (fase === 'fin') mostrar('fin');
+  else mostrar('espera');
+}
+
+function vibrar(patron) {
+  if (navigator.vibrate) navigator.vibrate(patron);
+}
+
+// Que la pantalla no se apague mientras el móvil hace de mando
+let bloqueoPantalla = null;
+async function mantenerPantalla() {
+  try {
+    if ('wakeLock' in navigator && !bloqueoPantalla && document.visibilityState === 'visible') {
+      bloqueoPantalla = await navigator.wakeLock.request('screen');
+      bloqueoPantalla.addEventListener('release', () => { bloqueoPantalla = null; });
+    }
+  } catch { /* el navegador no lo permite: no pasa nada */ }
+}
+document.addEventListener('visibilitychange', () => { if (S.yo) mantenerPantalla(); });
+
+// ============================================================
+// Unirse
+// ============================================================
+
+function guardado() {
+  return {
+    id: localStorage.getItem(CLAVE.id),
+    nombre: localStorage.getItem(CLAVE.nombre) || '',
+    codigo: localStorage.getItem(CLAVE.codigo) || '',
+  };
+}
+
+function unirse(codigo, nombre) {
+  const g = guardado();
+  // Solo reutilizamos el jugadorId si es de esta misma sala
+  const jugadorId = g.codigo === codigo ? g.id : null;
+  localStorage.setItem(CLAVE.nombre, nombre);
+  localStorage.setItem(CLAVE.codigo, codigo);
+  $('#btn-unirse').disabled = true;
+  S.socket.emit('unirse', { codigo, nombre, jugadorId });
+}
+
+function configurarFormulario() {
+  const g = guardado();
+  const codigo = $('#codigo');
+  codigo.value = (PARAMS.get('sala') || g.codigo || '').toUpperCase().slice(0, 4);
+  $('#nombre').value = g.nombre;
+  codigo.addEventListener('input', () => {
+    codigo.value = codigo.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  });
+  $('#form-unirse').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!S.socket) return toast('Todavía no hay conexión con el servidor');
+    const c = codigo.value.trim();
+    const n = $('#nombre').value.trim();
+    if (c.length !== 4) return toast('El código tiene 4 letras');
+    if (!n) return toast('Escribe tu nombre');
+    unirse(c, n);
+  });
+}
+
+/** Al abrir la página (o al reconectar) volvemos a entrar con el mismo jugador. */
+function reentrar() {
+  const g = guardado();
+  const salaUrl = (PARAMS.get('sala') || '').toUpperCase();
+  if (S.yo) return unirse(g.codigo, g.nombre);
+  if (g.id && g.codigo && g.nombre && (!salaUrl || salaUrl === g.codigo)) unirse(g.codigo, g.nombre);
+}
+
+// ============================================================
+// Pintar
+// ============================================================
+
+function pintarEspera(e) {
+  pintarChip($('#espera-ficha'), S.yo);
+  const yo = e.jugadores.find((j) => j.id === S.yo.jugadorId);
+  $('#titulo-espera').textContent = yo ? `Ya estás dentro, ${yo.nombre}` : 'Ya estás dentro';
+  const items = e.jugadores.map((j) => {
+    const li = crear('li');
+    const chip = crear('span', 'chip-ficha');
+    pintarChip(chip, j);
+    li.append(chip, crear('span', null, j.nombre));
+    return li;
+  });
+  $('#espera-lista').replaceChildren(...items);
+}
+
+const PANELES = ['tirar', 'animando', 'decidir', 'carcel', 'otro'];
+
+function pintarCuenta(sel, quedan) {
+  const el = $(sel);
+  el.textContent = quedan;
+  el.parentElement.classList.toggle('urgente', quedan <= 10);
+}
+
+function pintarJuego(e, yo) {
+  // Barra superior
+  $('.barra').style.setProperty('--color', yo.color);
+  pintarChip($('#yo-ficha'), yo);
+  $('#yo-nombre').textContent = yo.nombre;
+  $('#yo-dinero').textContent = euros(yo.dinero);
+
+  const casilla = S.tablero.casillas[yo.posicion];
+  $('#mi-casilla').textContent = casilla
+    ? `Estás en ${casilla.emoji} ${casilla.nombre}${yo.enCarcel ? ' (sin batería)' : ''}`
+    : '';
+
+  // ¿De quién es el turno?
+  const t = e.turno;
+  const miTurno = !!t && t.jugadorId === yo.id;
+  if (miTurno && !S.eraMiTurno) vibrar([160, 80, 160]);
+  S.eraMiTurno = miTurno;
+
+  const total = S.tablero.reglas.turno_segundos;
+  const quedan = t ? Math.max(0, Math.min(total, t.quedan ?? total)) : total;
+  const panel = miTurno && PANELES.includes(t.fase) ? t.fase : 'otro';
+  for (const p of PANELES) $(`#panel-${p}`).hidden = p !== panel;
+
+  if (panel === 'tirar') {
+    pintarCuenta('#tirar-quedan', quedan);
+    $('#btn-tirar').disabled = S.enviando;
+  } else if (panel === 'decidir') {
+    $('#decidir-casilla').textContent = casilla ? `${casilla.emoji} ${casilla.nombre}` : '';
+    pintarCuenta('#decidir-quedan', quedan);
+  } else if (panel === 'carcel') {
+    $('#btn-powerbank').hidden = !yo.powerbank;
+    pintarCuenta('#carcel-quedan', quedan);
+  } else if (panel === 'otro') {
+    const otro = t && e.jugadores.find((j) => j.id === t.jugadorId);
+    if (otro) {
+      pintarChip($('#otro-ficha'), otro);
+      $('#otro-nombre').textContent = otro.nombre;
+      const espera = t.fase !== 'animando';
+      $('#otro-quedan').textContent = espera ? quedan : '…';
+      $('#otro-quedan').parentElement.classList.toggle('urgente', espera && quedan <= 10);
+    }
+  }
+  for (const b of document.querySelectorAll('.zona-accion button')) b.disabled = S.enviando;
+}
+
+// ============================================================
+// Acciones y eventos del servidor
+// ============================================================
+
+let temporizadorEnvio;
+function accion(evento, datos) {
+  if (S.enviando || !S.socket) return;
+  S.enviando = true;
+  for (const b of document.querySelectorAll('.zona-accion button')) b.disabled = true;
+  S.socket.emit(evento, datos);
+  clearTimeout(temporizadorEnvio);
+  temporizadorEnvio = setTimeout(terminarEnvio, 4000); // por si no llega "resultado"
+}
+
+function terminarEnvio() {
+  S.enviando = false;
+  clearTimeout(temporizadorEnvio);
+  for (const b of document.querySelectorAll('.zona-accion button')) b.disabled = false;
+}
+
+function onUnido(d) {
+  S.yo = d;
+  localStorage.setItem(CLAVE.id, d.jugadorId);
+  $('#btn-unirse').disabled = false;
+  mantenerPantalla();
+  if (S.estado) onEstado(S.estado);
+  irAFase(d.fase);
+}
+
+function onEstado(e) {
+  if (!S.yo || !e) return;
+  S.estado = e;
+  const yo = e.jugadores.find((j) => j.id === S.yo.jugadorId);
+  if (!yo) return;
+  irAFase(e.fase);
+  if (e.fase === 'jugando') pintarJuego(e, yo);
+  else if (e.fase === 'lobby') pintarEspera(e);
+}
+
+function onError(d) {
+  $('#btn-unirse').disabled = false;
+  if (!S.yo) {
+    localStorage.removeItem(CLAVE.id); // el jugador guardado ya no sirve
+    mostrar('unirse');
+  }
+  toast((d && d.msg) || 'Error del servidor');
+}
+
+function onResultado(r) {
+  terminarEnvio();
+  if (!r) return;
+  if (!r.ok && r.msg) toast(r.msg);
+  if (S.estado) onEstado(S.estado);
+}
+
+function onDados(d) {
+  if (!S.yo || d.jugadorId !== S.yo.jugadorId) return;
+  $('#texto-dados').textContent = `Has sacado ${d.d1} y ${d.d2}${d.dobles ? ': ¡dobles!' : ''}`;
+}
+
+function escuchar(socket) {
+  socket.on('connect', () => { $('#conexion').hidden = true; reentrar(); });
+  socket.on('disconnect', () => { $('#conexion').hidden = false; });
+  socket.on('unido', onUnido);
+  socket.on('estado', onEstado);
+  socket.on('error_juego', onError);
+  socket.on('resultado', onResultado);
+  socket.on('dados', onDados);
+  socket.on('fin', () => mostrar('fin')); // F4
+}
+
+function configurarBotones() {
+  $('#btn-tirar').addEventListener('click', () => { vibrar(40); accion('tirar'); });
+  $('#btn-pasar').addEventListener('click', () => accion('pasar'));
+  $('#btn-pagar-salida').addEventListener('click', () => accion('pagar_salida'));
+  $('#btn-powerbank').addEventListener('click', () => accion('usar_powerbank'));
+}
+
+// ============================================================
+// Arranque
+// ============================================================
+
+function cargarScript(src) {
+  return new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = ok;
+    s.onerror = () => ko(new Error(`No se ha podido cargar ${src}`));
+    document.head.append(s);
+  });
+}
+
+async function conectar() {
+  if (DEMO) return servidorDemo();
+  await cargarScript('/socket.io/socket.io.js');
+  return window.io();
+}
+
+async function iniciar() {
+  configurarFormulario();
+  configurarBotones();
+  try {
+    const r = await fetch('/tablero.json');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    S.tablero = await r.json();
+  } catch {
+    toast('No se ha podido cargar el tablero. Recarga la página.');
+    return;
+  }
+  try {
+    S.socket = await conectar();
+  } catch {
+    toast('No hay conexión con el servidor. Recarga la página.');
+    return;
+  }
+  escuchar(S.socket);
+  if (DEMO) toast('Modo demo: escribe cualquier código de 4 letras');
+}
+
+iniciar();
+
+// ============================================================
+// MODO DEMO (?demo=1): servidor falso para probar el mando sin el
+// servidor de Ian. Parte del "estado" de ejemplo de DISENO.md: tú eres
+// j2 y juegas contra Ian, que tira solo. No es la lógica real.
+// ============================================================
+
+function servidorDemo() {
+  const oyentes = {};
+  const enviar = (ev, datos) => setTimeout(() => {
+    for (const fn of oyentes[ev] || []) fn(datos === undefined ? undefined : structuredClone(datos));
+  }, 0);
+  const socket = {
+    on(ev, fn) { (oyentes[ev] ||= []).push(fn); },
+    emit(ev, datos) { setTimeout(() => recibir(ev, datos || {}), 60); },
+  };
+
+  const YO = 'j2';
+  const EJEMPLO = {
+    fase: 'jugando',
+    restanteS: 812,
+    turno: { jugadorId: 'j1', fase: 'decidir', quedan: 31, puedeComprar: true },
+    jugadores: [
+      { id: 'j1', nombre: 'Ian', color: '#ff4fd8', ficha: '🚕', dinero: 1340, posicion: 31,
+        enCarcel: false, powerbank: false, arruinado: false, conectado: true, patrimonio: 1640 },
+      { id: 'j2', nombre: 'Joan', color: '#3cf0ff', ficha: '🛵', dinero: 1210, posicion: 10,
+        enCarcel: true, powerbank: false, arruinado: false, conectado: true, patrimonio: 1480 },
+    ],
+    propiedades: { 6: { dueno: 'j1', nivel: 0 }, 23: { dueno: 'j2', nivel: 1 } },
+  };
+  const casillas = S.tablero.casillas;
+  const reglas = S.tablero.reglas;
+  let estado = null;
+  let finEn = 0;
+  let limite = 0;
+  let pendiente = null;
+
+  const dado = () => 1 + Math.floor(Math.random() * 6);
+  const buscar = (id) => estado.jugadores.find((j) => j.id === id);
+  const luego = (ms, fn) => { clearTimeout(pendiente); pendiente = setTimeout(fn, ms); };
+  const esMiTurno = (fase) => estado && estado.fase === 'jugando' && estado.turno.jugadorId === YO && estado.turno.fase === fase;
+
+  function emitirEstado() {
+    if (estado.fase === 'jugando') {
+      estado.restanteS = Math.max(0, Math.ceil((finEn - Date.now()) / 1000));
+      estado.turno.quedan = Math.max(0, Math.ceil((limite - Date.now()) / 1000));
+    }
+    enviar('estado', estado);
+  }
+
+  function fijarFase(fase, extraMs = 0) {
+    estado.turno.fase = fase;
+    limite = Date.now() + extraMs + reglas.turno_segundos * 1000;
+    emitirEstado();
+  }
+
+  function recibir(ev, d) {
+    if (ev === 'unirse') {
+      if (!estado) {
+        const nombre = String(d.nombre || 'Joan').slice(0, 16);
+        estado = {
+          fase: 'lobby', restanteS: 900, turno: null, propiedades: {},
+          jugadores: EJEMPLO.jugadores.map((j) => ({ ...j, nombre: j.id === YO ? nombre : j.nombre, dinero: reglas.dinero_inicial, posicion: 0, enCarcel: false })),
+        };
+        setTimeout(empezar, 3500);
+      }
+      enviar('unido', { jugadorId: YO, color: '#3cf0ff', ficha: '🛵', fase: estado.fase });
+      emitirEstado();
+      return;
+    }
+    if (ev === 'tirar') {
+      if (!esMiTurno('tirar')) return enviar('resultado', { ok: false, msg: 'No es tu turno' });
+      const r = tirar(buscar(YO));
+      return enviar('resultado', { ok: true, msg: `Has sacado ${r.d1} + ${r.d2}` });
+    }
+    if (ev === 'pasar') {
+      if (!esMiTurno('decidir')) return enviar('resultado', { ok: false, msg: 'Ahora no puedes pasar' });
+      enviar('resultado', { ok: true, msg: '' });
+      return siguiente();
+    }
+    enviar('resultado', { ok: false, msg: 'El modo demo todavía no simula esta acción' });
+  }
+
+  function empezar() {
+    const nombre = buscar(YO).nombre;
+    estado = structuredClone(EJEMPLO);
+    buscar(YO).nombre = nombre;
+    buscar(YO).enCarcel = false; // F1: empezamos fuera de Sin batería para probar TIRAR
+    finEn = Date.now() + estado.restanteS * 1000;
+    setInterval(emitirEstado, 1000);
+    empezarTurno(buscar('j1'));
+  }
+
+  function empezarTurno(j) {
+    estado.turno = { jugadorId: j.id, fase: 'tirar', quedan: reglas.turno_segundos, puedeComprar: false };
+    fijarFase('tirar');
+    luego(j.id === YO ? reglas.turno_segundos * 1000 : 3000, () => tirar(j));
+  }
+
+  function siguiente() {
+    const i = estado.jugadores.findIndex((j) => j.id === estado.turno.jugadorId);
+    empezarTurno(estado.jugadores[(i + 1) % estado.jugadores.length]);
+  }
+
+  function tirar(j) {
+    const d1 = dado();
+    const d2 = dado();
+    const desde = j.posicion;
+    const hasta = (desde + d1 + d2) % casillas.length;
+    enviar('dados', { jugadorId: j.id, d1, d2, dobles: d1 === d2, desde, hasta });
+    const ms = (d1 + d2) * 150 + 1200;
+    fijarFase('animando', ms);
+    luego(ms, () => {
+      j.posicion = hasta;
+      if (desde + d1 + d2 >= casillas.length) j.dinero += casillas[0].cobro;
+      fijarFase('decidir');
+      luego(j.id === YO ? reglas.turno_segundos * 1000 : 1500, siguiente);
+    });
+    return { d1, d2 };
+  }
+
+  setTimeout(() => enviar('connect'), 0);
+  return socket;
+}

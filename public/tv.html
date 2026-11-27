@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antes del Taxi (TV)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="tv.css">
+</head>
+<body>
+  <main id="app">
+
+    <!-- 1. Configuración -->
+    <section id="pantalla-config" class="pantalla activa" aria-labelledby="titulo-config">
+      <div class="placa placa-grande" aria-label="Antes del Taxi">
+        <span class="placa-negro">ANTES DEL</span><span class="placa-amarillo">TAXI</span>
+        <span class="placa-luz" aria-hidden="true"></span>
+      </div>
+      <p class="subtitulo">La previa en Barcelona, en una tele y con vuestros móviles.</p>
+
+      <form id="form-config" class="config-caja">
+        <label id="titulo-config" for="hora-salida" class="pregunta">¿A qué hora os vais?</label>
+        <div class="config-fila">
+          <input type="time" id="hora-salida" required>
+          <button type="submit" class="boton boton-taxi">Crear sala</button>
+        </div>
+        <p id="duracion-config" class="nota"></p>
+      </form>
+
+      <div class="config-demos">
+        <p>¿Solo queréis probar? Partida rápida de</p>
+        <div class="config-fila">
+          <button type="button" class="boton boton-borde" data-minutos="5">5 min</button>
+          <button type="button" class="boton boton-borde" data-minutos="15">15 min</button>
+          <button type="button" class="boton boton-borde" data-minutos="30">30 min</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Lobby -->
+    <section id="pantalla-lobby" class="pantalla" aria-labelledby="titulo-lobby">
+      <div class="lobby-qr">
+        <img id="qr" alt="Código QR para unirse a la sala">
+        <p id="url-sala" class="url-sala"></p>
+      </div>
+      <div class="lobby-info">
+        <h1 id="titulo-lobby" class="lobby-titulo">Escanea el QR con el móvil o escribe el código</h1>
+        <p id="codigo-sala" class="codigo" aria-label="Código de la sala">····</p>
+        <ul id="lista-lobby" class="lista-lobby" aria-live="polite"></ul>
+        <div class="lobby-acciones">
+          <button type="button" id="btn-empezar" class="boton boton-taxi boton-xl" disabled>Empezar</button>
+          <p id="nota-lobby" class="nota">Hacen falta al menos 2 jugadores.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Partida -->
+    <section id="pantalla-partida" class="pantalla" aria-label="Partida">
+      <div id="tablero" class="tablero">
+        <div id="centro" class="centro">
+          <div class="placa" aria-label="Antes del Taxi">
+            <span class="placa-negro">ANTES DEL</span><span class="placa-amarillo">TAXI</span>
+            <span class="placa-luz" aria-hidden="true"></span>
+          </div>
+          <div class="dados" aria-hidden="true">
+            <div class="dado"><div class="cubo" id="dado1"></div></div>
+            <div class="dado"><div class="cubo" id="dado2"></div></div>
+          </div>
+          <p id="evento" class="evento" aria-live="polite">Que empiece la previa</p>
+          <ol id="feed" class="feed"></ol>
+        </div>
+        <div id="capa-fichas" class="capa-fichas" aria-hidden="true"></div>
+      </div>
+
+      <aside id="lateral" class="lateral">
+        <div class="lateral-cabecera">
+          <p class="reloj-taxi">El taxi llega en <strong id="restante">--:--</strong></p>
+          <p class="sala-pequena">Sala <strong id="codigo-partida">····</strong></p>
+        </div>
+
+        <div id="turno" class="turno">
+          <span id="turno-ficha" class="turno-ficha"></span>
+          <div class="turno-texto">
+            <span class="turno-de">Turno de</span>
+            <strong id="turno-nombre"></strong>
+            <span id="turno-fase" class="turno-fase"></span>
+          </div>
+          <div id="turno-reloj" class="turno-reloj"><span id="turno-segundos">40</span></div>
+        </div>
+
+        <ol id="ranking" class="ranking"></ol>
+      </aside>
+    </section>
+
+    <!-- 4. Final (F4) -->
+    <section id="pantalla-final" class="pantalla" aria-labelledby="titulo-final">
+      <h1 id="titulo-final" class="pregunta">¡Ha llegado el taxi!</h1>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="conexion" class="conexion" role="status" hidden>Reconectando con el servidor…</div>
+
+  <script src="tv.js"></script>
+</body>
+</html>
