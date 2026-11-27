@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antes del Taxi · debug</title>
+<style>
+  body { font: 14px system-ui, sans-serif; background: #111; color: #eee; margin: 12px; }
+  fieldset { border: 1px solid #444; margin: 0 0 10px; }
+  button { margin: 2px; padding: 6px 10px; }
+  input { width: 90px; }
+  pre { background: #000; padding: 8px; overflow: auto; max-height: 50vh; font-size: 12px; }
+  #log { max-height: 25vh; }
+  #qr { width: 140px; vertical-align: top; }
+</style>
+</head>
+<body>
+<h3>🚕 Antes del Taxi · panel de debug</h3>
+<p>Abre una pestaña como TV y otras como jugador (cada pestaña guarda su jugadorId en sessionStorage).</p>
+
+<fieldset><legend>TV</legend>
+  minutos <input id="minutos" value="30">
+  <button onclick="emit('crear_sala', { minutos: +val('minutos'), origen: location.origin })">Crear sala</button>
+  <button onclick="emit('recuperar_sala', { codigo: val('codigo'), origen: location.origin })">Recuperar sala</button>
+  <button onclick="emit('empezar')">Empezar</button>
+  <div id="sala"></div>
+</fieldset>
+
+<fieldset><legend>Jugador</legend>
+  código <input id="codigo">
+  nombre <input id="nombre">
+  <button onclick="unirse()">Unirse</button>
+  <span id="yo"></span><br>
+  <button onclick="emit('tirar')">🎲 Tirar</button>
+  <button onclick="emit('comprar')">Comprar</button>
+  <button onclick="emit('pasar')">Pasar</button>
+  <button onclick="emit('pagar_salida')">Pagar salida</button>
+  <button onclick="emit('usar_powerbank')">Powerbank</button>
+  casilla <input id="casilla" style="width:40px">
+  <button onclick="emit('reformar', { casilla: +val('casilla') })">Reformar</button>
+</fieldset>
+
+<b>Eventos</b><pre id="log"></pre>
+<b>estado</b><pre id="estado"></pre>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+  const $ = (id) => document.getElementById(id);
+  const val = (id) => $(id).value.trim();
+  const params = new URLSearchParams(location.search);
+  if (params.get('sala')) $('codigo').value = params.get('sala');
+
+  function log(ev, d) {
+    const linea = `${new Date().toLocaleTimeString()} ${ev} ${typeof d === 'string' ? d : JSON.stringify(d)}\n`;
+    $('log').textContent = linea + $('log').textContent.slice(0, 5000);
+  }
+  function emit(ev, d) { log('→ ' + ev, d || ''); socket.emit(ev, d); }
+  function unirse() {
+    emit('unirse', { codigo: val('codigo'), nombre: val('nombre'), jugadorId: sessionStorage.getItem('jugadorId') });
+  }
+
+  socket.on('connect', () => { log('conectado', socket.id); if (sessionStorage.getItem('jugadorId') && val('codigo')) unirse(); });
+  socket.on('sala', (d) => {
+    $('sala').innerHTML = `<img id="qr" src="${d.qr}"> Código <b>${d.codigo}</b> · <a href="${d.url}">${d.url}</a> · fase ${d.fase}`;
+    $('codigo').value = d.codigo;
+    log('sala', { ...d, qr: '…' });
+  });
+  socket.on('unido', (d) => {
+    sessionStorage.setItem('jugadorId', d.jugadorId);
+    $('yo').textContent = `Soy ${d.ficha} ${d.jugadorId}`;
+    $('yo').style.color = d.color;
+    log('unido', d);
+  });
+  socket.on('estado', (d) => { $('estado').textContent = JSON.stringify(d, null, 1); });
+  for (const ev of ['error_juego', 'dados', 'carta', 'pago', 'compra', 'aviso', 'resultado', 'fin']) {
+    socket.on(ev, (d) => log(ev, d));
+  }
+</script>
+</body>
+</html>
