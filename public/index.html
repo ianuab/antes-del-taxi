@@ -60,21 +60,31 @@
           <p class="nota">Mira cómo avanza tu ficha en la tele.</p>
         </div>
 
-        <!-- Mi turno: decidir (F2: tarjeta COMPRAR / PASAR) -->
+        <!-- Mi turno: decidir (COMPRAR / PASAR o terminar turno) -->
         <div id="panel-decidir" class="panel" hidden>
-          <p class="nota">Has caído en</p>
-          <p id="decidir-casilla" class="titulo"></p>
-          <button type="button" id="btn-comprar" class="boton boton-taxi" hidden>Comprar</button>
-          <button type="button" id="btn-pasar" class="boton">Terminar turno</button>
-          <p class="cuenta"><span id="decidir-quedan">40</span> s</p>
+          <article class="tarjeta">
+            <p id="tarjeta-cabecera" class="tarjeta-cabecera"></p>
+            <p id="tarjeta-emoji" class="tarjeta-emoji" aria-hidden="true"></p>
+            <h2 id="tarjeta-nombre" class="tarjeta-nombre"></h2>
+            <dl id="tarjeta-datos" class="tarjeta-datos"></dl>
+            <p id="tarjeta-nota" class="tarjeta-nota"></p>
+          </article>
+          <div id="botones-compra" class="botones-fila">
+            <button type="button" id="btn-pasar-compra" class="boton boton-borde">Pasar</button>
+            <button type="button" id="btn-comprar" class="boton boton-taxi">Comprar</button>
+          </div>
+          <button type="button" id="btn-pasar" class="boton boton-taxi">Terminar turno</button>
+          <p id="decidir-cuenta" class="cuenta"></p>
         </div>
 
         <!-- Mi turno: Sin batería -->
         <div id="panel-carcel" class="panel" hidden>
-          <p class="emoji-grande" aria-hidden="true">🔋</p>
+          <p class="emoji-grande" aria-hidden="true">🪫</p>
           <p class="titulo">Te has quedado sin batería</p>
-          <button type="button" id="btn-pagar-salida" class="boton boton-taxi">Pagar 50 €</button>
-          <button type="button" id="btn-powerbank" class="boton boton-borde" hidden>Usar powerbank</button>
+          <p class="nota">Saca dobles para salir gratis, o paga para tirar ya.</p>
+          <button type="button" id="btn-intentar" class="boton boton-taxi">🎲 Intentar dobles</button>
+          <button type="button" id="btn-pagar-salida" class="boton boton-borde">Pagar 50 € y tirar</button>
+          <button type="button" id="btn-powerbank" class="boton boton-borde" hidden>🔋 Usar powerbank</button>
           <p class="cuenta"><span id="carcel-quedan">40</span> s</p>
         </div>
 

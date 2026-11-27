@@ -184,6 +184,10 @@ button, input { font: inherit; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.yo-dinero.sube { animation: destello-sube 1.2s ease-out; }
+.yo-dinero.baja { animation: destello-baja 1.2s ease-out; }
+@keyframes destello-sube { 15% { color: var(--lliure); transform: scale(1.15); } }
+@keyframes destello-baja { 15% { color: var(--peligro); transform: scale(1.15); } }
 
 .zona-accion { flex: 1; display: grid; place-items: center; }
 .panel {
@@ -226,6 +230,67 @@ button, input { font: inherit; }
 }
 #panel-tirar { gap: 2.4rem; }
 #panel-decidir .boton, #panel-carcel .boton { max-width: 22rem; }
+#panel-carcel { gap: .8rem; }
+#panel-carcel .titulo { margin-bottom: -.2rem; }
+#panel-carcel .nota { margin-bottom: .6rem; }
+
+/* Tarjeta de la casilla (comprar / pasar) */
+.tarjeta {
+  width: 100%;
+  max-width: 22rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 1.3rem;
+  background: #fbf9ff;
+  color: var(--negro);
+  box-shadow: 0 0 0 4px var(--negro), 0 1rem 2.4rem rgba(0, 0, 0, .5);
+  animation: tarjeta-entra .5s cubic-bezier(.3, 1.3, .5, 1);
+}
+@keyframes tarjeta-entra { from { transform: rotateY(90deg) scale(.8); } }
+.tarjeta-cabecera {
+  align-self: stretch;
+  margin: 0;
+  padding: .7rem 1rem;
+  background: var(--cabecera, var(--suave));
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 700;
+  font-size: .95rem;
+}
+.tarjeta-emoji { margin: .9rem 0 0; font-size: 3.4rem; line-height: 1; }
+.tarjeta-nombre {
+  margin: .4rem 1rem 0;
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 900;
+  font-size: 1.5rem;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.tarjeta-datos {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .35rem 1rem;
+  align-self: stretch;
+  margin: .9rem 1.3rem 0;
+  padding-top: .8rem;
+  border-top: 2px solid #e2ddf2;
+}
+.tarjeta-datos:empty { display: none; }
+.tarjeta-datos dt { color: #4a4670; }
+.tarjeta-datos dd { margin: 0; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tarjeta-nota {
+  margin: .9rem 1rem 1.1rem;
+  padding: .45rem 1rem;
+  border-radius: 999px;
+  background: #ebe7f7;
+  font-weight: 800;
+}
+.tarjeta-nota:empty { display: none; }
+.tarjeta-nota.con-color { background: var(--nota-color); }
+
+.botones-fila { width: 100%; max-width: 22rem; display: grid; grid-template-columns: 1fr 1.4fr; gap: .8rem; }
+.botones-fila[hidden], #btn-pasar[hidden] { display: none; }
 
 .mi-casilla { margin: 0; text-align: center; color: var(--suave); font-weight: 700; min-height: 1.4em; }
 

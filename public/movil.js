@@ -8,6 +8,7 @@
 const PARAMS = new URLSearchParams(location.search);
 const DEMO = PARAMS.has('demo');
 const CLAVE = { id: 'adt_jugadorId', nombre: 'adt_nombre', codigo: 'adt_codigo' };
+const COMPRABLES = ['local', 'transporte', 'servicio'];
 
 const S = {
   tablero: null,
@@ -16,6 +17,9 @@ const S = {
   estado: null,
   eraMiTurno: false,
   enviando: false,   // esperando "resultado" de una acción
+  ultimaAccion: null,
+  nota: null,        // lo último que me ha pasado en este turno: { texto, color }
+  dinero: null,
 };
 
 // ---------- utilidades ----------
@@ -147,12 +151,84 @@ function pintarCuenta(sel, quedan) {
   el.parentElement.classList.toggle('urgente', quedan <= 10);
 }
 
+// ---------- Tarjeta de la casilla ----------
+const CABECERA_TIPO = {
+  transporte: 'Transporte', servicio: 'Servicio', impuesto: 'Pagas al banco', carta: 'Carta',
+  salida: 'Salida', carcel: 'De visita', parking: 'Descanso', ve_carcel: 'Sin batería',
+};
+
+function descripcion(c) {
+  switch (c.tipo) {
+    case 'impuesto': return `Pagas ${euros(c.importe)} al banco`;
+    case 'carta': return 'Mira la carta en la tele';
+    case 'salida': return `Cobras ${euros(c.cobro)} al pasar`;
+    case 'carcel': return 'Solo estás de visita';
+    case 'parking': return 'Aquí no pasa nada';
+    case 've_carcel': return 'Te vas a Sin batería';
+    default: return '';
+  }
+}
+
+function datosAlquiler(c) {
+  const R = S.tablero.reglas;
+  if (c.tipo === 'local') {
+    return [['Precio', euros(c.precio)], ['Alquiler', euros(c.alquiler)],
+      ['Con todo el grupo', euros(c.alquiler * R.grupo_completo_x)]];
+  }
+  if (c.tipo === 'transporte') {
+    return [['Precio', euros(c.precio)], ['Alquiler', `${R.alquiler_transporte.join(' / ')} €`]];
+  }
+  return [['Precio', euros(c.precio)], ['Alquiler', `dados × ${R.multiplicador_servicio[0]}`]];
+}
+
+function pintarDecidir(e, yo, t, quedan) {
+  const c = S.tablero.casillas[yo.posicion];
+  if (!c) return;
+  const grupo = c.grupo && S.tablero.grupos[c.grupo];
+  const comprable = COMPRABLES.includes(c.tipo);
+  $('.tarjeta').style.setProperty('--cabecera', grupo ? grupo.color : 'var(--suave)');
+  $('#tarjeta-cabecera').textContent = grupo ? grupo.nombre : (CABECERA_TIPO[c.tipo] || 'Casilla');
+  $('#tarjeta-emoji').textContent = c.emoji;
+  $('#tarjeta-nombre').textContent = c.nombre;
+  const datos = comprable ? datosAlquiler(c) : [];
+  $('#tarjeta-datos').replaceChildren(...datos.flatMap(([k, v]) => [crear('dt', null, k), crear('dd', null, v)]));
+
+  // Nota de abajo: lo que acaba de pasar, o qué significa la casilla
+  const p = (e.propiedades || {})[c.id];
+  const dueno = p && e.jugadores.find((j) => j.id === p.dueno);
+  let nota = S.nota ? S.nota.texto : '';
+  let color = S.nota ? S.nota.color : null;
+  if (!nota) {
+    if (t.puedeComprar) nota = `Si lo compras te quedan ${euros(yo.dinero - c.precio)}`;
+    else if (dueno) { nota = dueno.id === yo.id ? 'Es tuyo' : `Es de ${dueno.ficha} ${dueno.nombre}`; color = dueno.color; }
+    else if (comprable && yo.dinero < c.precio) nota = 'No te llega el dinero';
+    else nota = descripcion(c);
+  }
+  const notaEl = $('#tarjeta-nota');
+  notaEl.textContent = nota;
+  notaEl.classList.toggle('con-color', !!color);
+  if (color) notaEl.style.setProperty('--nota-color', color);
+
+  $('#botones-compra').hidden = !t.puedeComprar;
+  $('#btn-pasar').hidden = !!t.puedeComprar;
+  const cuenta = $('#decidir-cuenta');
+  cuenta.textContent = t.autoFinEn != null ? `Siguiente turno en ${t.autoFinEn} s` : `${quedan} s para decidir`;
+  cuenta.classList.toggle('urgente', t.autoFinEn == null && quedan <= 10);
+}
+
 function pintarJuego(e, yo) {
   // Barra superior
   $('.barra').style.setProperty('--color', yo.color);
   pintarChip($('#yo-ficha'), yo);
   $('#yo-nombre').textContent = yo.nombre;
-  $('#yo-dinero').textContent = euros(yo.dinero);
+  const dinero = $('#yo-dinero');
+  dinero.textContent = euros(yo.dinero);
+  if (S.dinero != null && yo.dinero !== S.dinero) {
+    dinero.classList.remove('sube', 'baja');
+    void dinero.offsetWidth;
+    dinero.classList.add(yo.dinero > S.dinero ? 'sube' : 'baja');
+  }
+  S.dinero = yo.dinero;
 
   const casilla = S.tablero.casillas[yo.posicion];
   $('#mi-casilla').textContent = casilla
@@ -163,6 +239,7 @@ function pintarJuego(e, yo) {
   const t = e.turno;
   const miTurno = !!t && t.jugadorId === yo.id;
   if (miTurno && !S.eraMiTurno) vibrar([160, 80, 160]);
+  if (!miTurno) S.nota = null;
   S.eraMiTurno = miTurno;
 
   const total = S.tablero.reglas.turno_segundos;
@@ -174,15 +251,7 @@ function pintarJuego(e, yo) {
     pintarCuenta('#tirar-quedan', quedan);
     $('#btn-tirar').disabled = S.enviando;
   } else if (panel === 'decidir') {
-    $('#decidir-casilla').textContent = casilla ? `${casilla.emoji} ${casilla.nombre}` : '';
-    pintarCuenta('#decidir-quedan', quedan);
-    // Botón COMPRAR: solo si el servidor dice que se puede
-    const bc = $('#btn-comprar');
-    bc.hidden = !t.puedeComprar;
-    if (t.puedeComprar && casilla) {
-      bc.textContent = `Comprar · ${euros(casilla.precio)}`;
-      bc.disabled = S.enviando || yo.dinero < casilla.precio;
-    }
+    pintarDecidir(e, yo, t, quedan);
   } else if (panel === 'carcel') {
     $('#btn-powerbank').hidden = !yo.powerbank;
     pintarCuenta('#carcel-quedan', quedan);
@@ -207,6 +276,7 @@ let temporizadorEnvio;
 function accion(evento, datos) {
   if (S.enviando || !S.socket) return;
   S.enviando = true;
+  S.ultimaAccion = evento;
   for (const b of document.querySelectorAll('.zona-accion button')) b.disabled = true;
   S.socket.emit(evento, datos);
   clearTimeout(temporizadorEnvio);
@@ -251,12 +321,40 @@ function onResultado(r) {
   terminarEnvio();
   if (!r) return;
   if (!r.ok && r.msg) toast(r.msg);
+  else if (r.ok && r.msg && S.ultimaAccion === 'tirar') $('#texto-dados').textContent = r.msg;
+  else if (r.ok && r.msg) toast(r.msg);
   if (S.estado) onEstado(S.estado);
 }
 
+function soyYo(id) { return !!S.yo && id === S.yo.jugadorId; }
+function esMiTurno() { return !!S.estado && !!S.estado.turno && soyYo(S.estado.turno.jugadorId); }
+function jugadorDe(id) { return S.estado && S.estado.jugadores.find((j) => j.id === id); }
+
 function onDados(d) {
-  if (!S.yo || d.jugadorId !== S.yo.jugadorId) return;
+  if (!soyYo(d.jugadorId)) return;
+  S.nota = null;
   $('#texto-dados').textContent = `Has sacado ${d.d1} y ${d.d2}${d.dobles ? ': ¡dobles!' : ''}`;
+}
+
+// Lo que me pasa en mi turno se enseña en la tarjeta
+function onPago(d) {
+  if (!esMiTurno()) return;
+  if (soyYo(d.de)) {
+    const a = jugadorDe(d.a);
+    S.nota = { texto: a ? `Pagas ${euros(d.importe)} a ${a.ficha} ${a.nombre}` : `Pagas ${euros(d.importe)}`, color: a ? a.color : null };
+  } else if (soyYo(d.a) && !d.de) {
+    S.nota = { texto: `Cobras ${euros(d.importe)}`, color: '#45ff9a' };
+  }
+}
+
+function onCarta(d) {
+  if (soyYo(d.jugadorId)) S.nota = { texto: d.texto, color: d.mazo === 'whatsapp' ? '#3ccf7a' : '#a98bff' };
+}
+
+function onCompra(d) {
+  if (!soyYo(d.jugadorId)) return;
+  S.nota = { texto: '¡Es tuyo!', color: S.yo.color };
+  vibrar(60);
 }
 
 function escuchar(socket) {
@@ -267,13 +365,18 @@ function escuchar(socket) {
   socket.on('error_juego', onError);
   socket.on('resultado', onResultado);
   socket.on('dados', onDados);
+  socket.on('pago', onPago);
+  socket.on('carta', onCarta);
+  socket.on('compra', onCompra);
   socket.on('fin', () => mostrar('fin')); // F4
 }
 
 function configurarBotones() {
   $('#btn-tirar').addEventListener('click', () => { vibrar(40); accion('tirar'); });
+  $('#btn-intentar').addEventListener('click', () => { vibrar(40); accion('tirar'); });
+  $('#btn-comprar').addEventListener('click', () => accion('comprar'));
+  $('#btn-pasar-compra').addEventListener('click', () => accion('pasar'));
   $('#btn-pasar').addEventListener('click', () => accion('pasar'));
-  $('#btn-comprar').addEventListener('click', () => { vibrar(40); accion('comprar'); });
   $('#btn-pagar-salida').addEventListener('click', () => accion('pagar_salida'));
   $('#btn-powerbank').addEventListener('click', () => accion('usar_powerbank'));
 }
