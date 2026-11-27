@@ -176,6 +176,13 @@ function pintarJuego(e, yo) {
   } else if (panel === 'decidir') {
     $('#decidir-casilla').textContent = casilla ? `${casilla.emoji} ${casilla.nombre}` : '';
     pintarCuenta('#decidir-quedan', quedan);
+    // Botón COMPRAR: solo si el servidor dice que se puede
+    const bc = $('#btn-comprar');
+    bc.hidden = !t.puedeComprar;
+    if (t.puedeComprar && casilla) {
+      bc.textContent = `Comprar · ${euros(casilla.precio)}`;
+      bc.disabled = S.enviando || yo.dinero < casilla.precio;
+    }
   } else if (panel === 'carcel') {
     $('#btn-powerbank').hidden = !yo.powerbank;
     pintarCuenta('#carcel-quedan', quedan);
@@ -266,6 +273,7 @@ function escuchar(socket) {
 function configurarBotones() {
   $('#btn-tirar').addEventListener('click', () => { vibrar(40); accion('tirar'); });
   $('#btn-pasar').addEventListener('click', () => accion('pasar'));
+  $('#btn-comprar').addEventListener('click', () => { vibrar(40); accion('comprar'); });
   $('#btn-pagar-salida').addEventListener('click', () => accion('pagar_salida'));
   $('#btn-powerbank').addEventListener('click', () => accion('usar_powerbank'));
 }
