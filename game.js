@@ -13,12 +13,15 @@ const MAX_JUGADORES = 6;
 const COLORES = ['#ff4fd8', '#3cf0ff', '#ffd23c', '#3ccf7a', '#ff9a3c', '#a98bff'];
 const FICHAS = ['🚕', '🛵', '🚲', '🛴', '🚌', '🚗'];
 const FASES_ESPERA = ['tirar', 'decidir', 'carcel']; // fases en las que se espera al jugador
+const MS_AUTO_FIN = 2000; // en "decidir" sin nada que decidir, el turno acaba solo
+const GRUPOS = {}; // grupo → [ids de casilla]
+for (const c of CASILLAS) if (c.grupo) (GRUPOS[c.grupo] = GRUPOS[c.grupo] || []).push(c.id);
 
 class Partida {
   /**
    * @param {string} codigo
    * @param {number} minutos  duración de la partida
-   * @param {object} opciones { emitir(evento, datos), dado(), msPaso, msExtra, msAuto, turnoSegundos, ahora() }
+   * @param {object} opciones { emitir(evento, datos), dado(), msPaso, msExtra, msAuto, msAutoFin, turnoSegundos, ahora() }
    */
   constructor(codigo, minutos, opciones = {}) {
     this.codigo = codigo;
@@ -28,13 +31,14 @@ class Partida {
     this.msPaso = opciones.msPaso ?? 150;
     this.msExtra = opciones.msExtra ?? 1200;
     this.msAuto = opciones.msAuto ?? 1500; // espera antes de jugar por un desconectado
+    this.msAutoFin = opciones.msAutoFin ?? MS_AUTO_FIN;
     this.turnoMs = (opciones.turnoSegundos ?? R.turno_segundos) * 1000;
     this.ahora = opciones.ahora || Date.now;
 
     this.fase = 'lobby'; // lobby | jugando | fin
     this.jugadores = [];
     this.propiedades = {}; // { [casillaId]: { dueno, nivel } }
-    this.turno = null; // { jugadorId, fase, desde, limite, doblesSeguidos, dobles }
+    this.turno = null; // { jugadorId, fase, desde, limite, autoFin, doblesSeguidos, dobles }
     this.finEn = null;
     this.temporizador = null;
   }
@@ -100,17 +104,27 @@ class Partida {
 
   // ---------- turnos ----------
   empezarTurno(j) {
-    this.turno = { jugadorId: j.id, fase: null, desde: 0, limite: 0, doblesSeguidos: 0, dobles: false };
+    this.turno = { jugadorId: j.id, fase: null, desde: 0, limite: 0, autoFin: null, doblesSeguidos: 0, dobles: false };
     this.aviso(`Turno de ${j.ficha} ${j.nombre}`);
     this.fijarFase(j.enCarcel ? 'carcel' : 'tirar');
   }
 
-  /** Cambia turno.fase y reinicia la cuenta atrás. extraMs = tiempo de animación antes de contar. */
+  /**
+   * Cambia turno.fase y reinicia la cuenta atrás. extraMs = tiempo de animación antes de contar.
+   * En "decidir", si no puede comprar ni reformar, el turno acaba solo a los MS_AUTO_FIN.
+   */
   fijarFase(fase, extraMs = 0) {
+    clearTimeout(this.temporizador);
+    this.temporizador = null;
     const ahora = this.ahora();
     this.turno.fase = fase;
     this.turno.desde = ahora + extraMs;
     this.turno.limite = ahora + extraMs + this.turnoMs;
+    this.turno.autoFin = null;
+    if (fase === 'decidir' && !this.puedeComprar() && !this.hayReformaPosible(this.jugadorTurno())) {
+      this.turno.autoFin = ahora + this.msAutoFin;
+      this.programar(this.msAutoFin, () => this.terminarAccion());
+    }
     this.emitirEstado();
   }
 
@@ -234,6 +248,24 @@ class Partida {
     return false; // F2
   }
 
+  costeReforma(casillaId) {
+    return Math.round(CASILLAS[casillaId].precio * R.coste_reforma_pct);
+  }
+
+  tieneGrupo(jugadorId, grupo) {
+    return GRUPOS[grupo].every((id) => this.propiedades[id] && this.propiedades[id].dueno === jugadorId);
+  }
+
+  /** ¿Puede hacer alguna reforma ahora? (grupo completo, nivel < máximo y dinero suficiente) */
+  hayReformaPosible(j) {
+    if (!j) return false;
+    return Object.entries(this.propiedades).some(([id, p]) => {
+      const c = CASILLAS[id];
+      return p.dueno === j.id && c.tipo === 'local' && p.nivel < R.reformas.length &&
+        this.tieneGrupo(j.id, c.grupo) && j.dinero >= this.costeReforma(id);
+    });
+  }
+
   // ---------- reloj ----------
   /** Lo llama server.js cada segundo: tiempo agotado, turnos automáticos y estado. */
   tick() {
@@ -268,7 +300,7 @@ class Partida {
     for (const [id, p] of Object.entries(this.propiedades)) {
       if (p.dueno !== j.id) continue;
       const c = CASILLAS[id];
-      total += c.precio + p.nivel * Math.round(c.precio * R.coste_reforma_pct);
+      total += c.precio + p.nivel * this.costeReforma(id);
     }
     return total;
   }
@@ -286,6 +318,7 @@ class Partida {
         fase: this.turno.fase,
         quedan: Math.max(0, Math.ceil((this.turno.limite - ahora) / 1000)),
         puedeComprar: this.turno.fase === 'decidir' && this.puedeComprar(),
+        autoFinEn: this.turno.autoFin ? Math.max(0, Math.ceil((this.turno.autoFin - ahora) / 1000)) : null,
       };
     }
 

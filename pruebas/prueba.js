@@ -20,7 +20,7 @@ async function pruebaPartida() {
   const p = new Partida('TEST', 5, {
     emitir: (ev, d) => eventos.push([ev, d]),
     dado: () => tiradas.shift(),
-    msPaso: 0, msExtra: 0,
+    msPaso: 0, msExtra: 0, msAutoFin: 40,
   });
   assert.equal(p.empezar().ok, false);
   const a = p.unirse('Ian').jugador;
@@ -37,9 +37,14 @@ async function pruebaPartida() {
   await esperar(5);
   assert.equal(a.posicion, 7);
   assert.equal(p.estadoPublico().turno.fase, 'decidir');
+  assert.equal(p.estadoPublico().turno.autoFinEn, 1);
   p.pasar(a.id);
   assert.equal(p.turno.jugadorId, b.id);
-  ok('no puedes tirar fuera de turno; mover 3+4; pasar → turno de Joan');
+  await esperar(60); // el fin automático pendiente no debe saltarse a Joan
+  assert.equal(p.turno.jugadorId, b.id);
+  assert.equal(p.turno.fase, 'tirar');
+  assert.equal(p.estadoPublico().turno.autoFinEn, null);
+  ok('no puedes tirar fuera de turno; mover 3+4; pasar → turno de Joan (sin doble salto)');
 
   tiradas = [2, 2];
   p.tirar(b.id);
@@ -59,9 +64,13 @@ async function pruebaPartida() {
   assert.ok(eventos.some(([ev, d]) => ev === 'pago' && d.a === b.id && d.de === null));
   ok('pasar por la Salida cobra ' + tablero.casillas[0].cobro + ' €');
 
+  await esperar(60); // nada que decidir → fin automático
+  assert.equal(p.turno.jugadorId, a.id);
+  ok('decidir sin nada que hacer → el turno pasa solo');
+
   const e = p.estadoPublico();
   for (const k of ['fase', 'restanteS', 'turno', 'jugadores', 'propiedades']) assert.ok(k in e, k);
-  for (const k of ['jugadorId', 'fase', 'quedan', 'puedeComprar']) assert.ok(k in e.turno, k);
+  for (const k of ['jugadorId', 'fase', 'quedan', 'puedeComprar', 'autoFinEn']) assert.ok(k in e.turno, k);
   for (const k of ['id', 'nombre', 'color', 'ficha', 'dinero', 'posicion', 'enCarcel', 'powerbank',
     'arruinado', 'conectado', 'patrimonio']) assert.ok(k in e.jugadores[0], k);
   assert.equal(e.jugadores[0].dinero, R.dinero_inicial);
@@ -148,12 +157,22 @@ async function pruebaServidor() {
       assert.ok(espera >= minimo - 100, `espera ${espera} < ${minimo}`);
       const yo = tv.ultimo.estado.jugadores.find((j) => j.id === d.jugadorId);
       assert.equal(yo.posicion, d.hasta);
-      m.emit('pasar');
-      await una(m, 'resultado');
-      await esperar(50);
-      console.log(`     tirada ${i + 1}: ${d.d1}+${d.d2}${d.dobles ? ' (dobles)' : ''} ${d.desde}→${d.hasta} (${espera} ms)`);
+      const autoFinEn = tv.ultimo.estado.turno.autoFinEn;
+      let como = 'pasar';
+      if (autoFinEn !== null && i === 3) {
+        // última tirada: no pulsamos nada y el turno debe acabar solo a los 2 s
+        assert.ok(autoFinEn <= 2, 'autoFinEn ' + autoFinEn);
+        const t1 = Date.now();
+        while (tv.ultimo.estado.turno.fase === 'decidir') await esperar(50);
+        como = `auto en ${Date.now() - t1} ms`;
+      } else {
+        m.emit('pasar');
+        await una(m, 'resultado');
+        await esperar(50);
+      }
+      console.log(`     tirada ${i + 1}: ${d.d1}+${d.d2}${d.dobles ? ' (dobles)' : ''} ${d.desde}→${d.hasta} (${espera} ms, autoFinEn=${autoFinEn}, ${como})`);
     }
-    ok('4 tiradas con animación respetada y turnos alternos');
+    ok('4 tiradas con animación respetada, turnos alternos y fin automático');
 
     // Reconexión: el jugador del turno se desconecta → juega solo → vuelve
     const idTurno = tv.ultimo.estado.turno.jugadorId;

@@ -127,6 +127,25 @@ efecto de la casilla y pasar `turno.fase` a `decidir`.
 `turno.fase`: `tirar` (esperando dados) · `animando` · `decidir` (comprar/pasar/reformar) ·
 `carcel` (pagar o intentar dobles).
 
+### Notas para el frontend (F1 backend)
+1. **Fin del turno.** Tras mover, `turno.fase` pasa siempre a `decidir`.
+   - Si `puedeComprar` es `true` o el jugador tiene alguna reforma posible, el turno solo acaba
+     cuando el móvil envía `pasar` (o al agotarse los 40 s). El móvil debe mostrar COMPRAR/PASAR
+     o «Terminar turno».
+   - Si no hay nada que decidir, el turno pasa solo a los **2 s**. El móvil puede mostrar igualmente
+     «Terminar turno» para acabar antes (`pasar`).
+2. **Campo `turno.autoFinEn`**: segundos que faltan para ese fin automático (número), o `null` si
+   el turno no acabará solo. Sirve para mostrar «Siguiente turno en 2…». Ejemplo:
+   `"turno": { "jugadorId": "j1", "fase": "decidir", "quedan": 38, "puedeComprar": false, "autoFinEn": 2 }`.
+3. **`posicion` en `estado` cambia al acabar la animación**, no al tirar. La TV debe animar la ficha
+   de `dados.desde` a `dados.hasta` al recibir `dados`.
+4. **`error_juego` también llega a la TV**: por ejemplo, `empezar` con menos de 2 jugadores o
+   `recuperar_sala` de una sala que ya no existe.
+5. **En el lobby `turno` es `null`** y `restanteS` vale `minutos × 60`.
+6. **El servidor genera `jugadorId`, `color` y `ficha`.** Si el móvil envía un `jugadorId` que no
+   es de esa sala, se ignora y se crea un jugador nuevo: guardad siempre el `jugadorId` que llega
+   en `unido`.
+
 ## 7. Fases de trabajo (parar y probar al final de cada una)
 | Fase | Ian (backend) | Joan (frontend) |
 |---|---|---|
