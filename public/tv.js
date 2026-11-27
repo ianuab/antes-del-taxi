@@ -9,6 +9,9 @@
 const DEMO = new URLSearchParams(location.search).has('demo');
 const MS_PASO = 150;   // DISENO.md: la ficha avanza 150 ms por casilla
 const MS_EXTRA = 1200; // y el servidor espera 1200 ms más antes de aplicar la casilla
+const MS_DADOS = 900;  // la ficha empieza a caminar cuando los dados ya casi han caído
+const MS_CARTA_SUERTE = 3800;
+const COMPRABLES = ['local', 'transporte', 'servicio'];
 const CLAVE_SALA = 'adt_tv_sala';
 
 const S = {
@@ -21,6 +24,9 @@ const S = {
   posForzada: new Map(),  // jugadorId → casilla donde dibujarla mientras se anima
   lobby: new Map(),       // jugadorId → <li> del lobby
   feed: [],
+  vueltas: 0,             // vueltas acumuladas de los dados (para que giren al tirar)
+  saltos: new Map(),      // jugadorId → temporizador del movimiento casilla a casilla
+  carta: { clave: null, suerteHasta: 0, comprada: null },
 };
 
 // ---------- utilidades ----------
@@ -167,11 +173,22 @@ function construirDados() {
   mostrarDados(3, 4);
 }
 
-function mostrarDados(d1, d2) {
-  [[$('#dado1'), d1], [$('#dado2'), d2]].forEach(([cubo, n]) => {
+/** Deja la cara d1/d2 de frente. Con `girar`, suma dos vueltas para que rueden (~1 s). */
+function mostrarDados(d1, d2, girar = false) {
+  if (girar) S.vueltas += 2;
+  const v = S.vueltas * 360;
+  [[$('#dado1'), d1, 1], [$('#dado2'), d2, -1]].forEach(([cubo, n, sentido]) => {
     const [rx, ry] = GIRO[n] || GIRO[1];
-    cubo.style.transform = `rotateX(-16deg) rotateY(20deg) rotateX(${rx}deg) rotateY(${ry}deg)`;
+    cubo.style.transform = `rotateX(-16deg) rotateY(20deg) rotateX(${rx + v * sentido}deg) rotateY(${ry + v}deg)`;
+    if (girar) reiniciarAnimacion(cubo.parentElement, 'lanzado');
   });
+}
+
+function reiniciarAnimacion(el, clase) {
+  if (!el) return;
+  el.classList.remove(clase);
+  void el.offsetWidth;
+  el.classList.add(clase);
 }
 
 // ---------- Fichas ----------
@@ -195,6 +212,37 @@ function revisarForzadas(e) {
 function posicionVisible(j) {
   const f = S.posForzada.get(j.id);
   return f ? f.casilla : j.posicion;
+}
+
+/** La ficha salta casilla a casilla de `desde` a `hasta` (150 ms por casilla). */
+function animarMovimiento(d) {
+  const id = d.jugadorId;
+  const n = S.tablero.casillas.length;
+  clearTimeout(S.saltos.get(id));
+  clearInterval(S.saltos.get(id));
+  forzarPosicion(id, d.desde);
+  if (S.estado) pintarFichas(S.estado);
+  const total = (((d.hasta - d.desde) % n) + n) % n;
+  if (!total) return; // Sin batería: los dados no mueven la ficha
+
+  S.saltos.set(id, setTimeout(() => {
+    let paso = 0;
+    const ficha = S.fichas.get(id);
+    if (ficha) ficha.classList.add('en-ruta');
+    const reloj = setInterval(() => {
+      const f = S.posForzada.get(id);
+      paso++;
+      if (!f || paso > total) {
+        clearInterval(reloj);
+        if (ficha) ficha.classList.remove('en-ruta');
+        return;
+      }
+      f.casilla = (d.desde + paso) % n;
+      if (S.estado) pintarFichas(S.estado);
+      reiniciarAnimacion(ficha, 'salto');
+    }, MS_PASO);
+    S.saltos.set(id, reloj);
+  }, MS_DADOS));
 }
 
 function pintarFichas(e) {
@@ -289,7 +337,9 @@ function pintarTurno(e) {
   caja.style.setProperty('--color', j.color);
   $('#turno-ficha').textContent = j.ficha;
   $('#turno-nombre').textContent = j.nombre;
-  $('#turno-fase').textContent = TEXTO_FASE[t.fase] || '';
+  $('#turno-fase').textContent = t.fase === 'decidir' && t.autoFinEn != null
+    ? `Siguiente turno en ${t.autoFinEn} s`
+    : (TEXTO_FASE[t.fase] || '');
 
   const espera = t.fase === 'tirar' || t.fase === 'decidir' || t.fase === 'carcel';
   const total = S.tablero.reglas.turno_segundos;
@@ -335,6 +385,108 @@ function pintarPartida(e) {
   pintarFichas(e);
   pintarTurno(e);
   pintarRanking(e);
+  revisarCarta(e);
+}
+
+// ---------- Carta grande ----------
+function datosAlquiler(c) {
+  const R = S.tablero.reglas;
+  if (c.tipo === 'local') {
+    return [['Precio', euros(c.precio)], ['Alquiler', euros(c.alquiler)],
+      ['Con todo el grupo', euros(c.alquiler * R.grupo_completo_x)]];
+  }
+  if (c.tipo === 'transporte') {
+    return [['Precio', euros(c.precio)], ['Alquiler', R.alquiler_transporte.map((x) => formatoNum.format(x)).join(' / ') + ' €']];
+  }
+  return [['Precio', euros(c.precio)], ['Alquiler', `dados × ${R.multiplicador_servicio[0]}`],
+    ['Con los 2', `dados × ${R.multiplicador_servicio[1]}`]];
+}
+
+function abrirCarta({ clase, cabecera, colorCabecera, emoji, nombre, datos = [], estado = '' }) {
+  const carta = $('#carta');
+  carta.className = `carta ${clase || ''}`;
+  carta.style.setProperty('--cabecera', colorCabecera || 'var(--suave)');
+  $('#carta-cabecera').textContent = cabecera;
+  $('#carta-emoji').textContent = emoji;
+  $('#carta-nombre').textContent = nombre;
+  $('#carta-datos').replaceChildren(...datos.flatMap(([k, v]) => [crear('dt', null, k), crear('dd', null, v)]));
+  ponerEstadoCarta(estado);
+  carta.hidden = false;
+  reiniciarAnimacion(carta.querySelector('.carta-giro'), 'carta-giro');
+}
+
+function ponerEstadoCarta(texto, dueno, sello = false) {
+  const el = $('#carta-estado');
+  if (el.textContent === texto && !sello) return;
+  el.textContent = texto;
+  el.classList.toggle('con-dueno', !!dueno);
+  if (dueno) el.style.setProperty('--dueno', dueno.color);
+  if (sello) reiniciarAnimacion(el, 'sello');
+}
+
+function cerrarCarta() {
+  $('#carta').hidden = true;
+  S.carta.clave = null;
+  S.carta.comprada = null;
+}
+
+/** Enseña la carta del local cuando alguien cae en uno y está decidiendo; la quita al acabar. */
+function revisarCarta(e) {
+  if (Date.now() < S.carta.suerteHasta) return; // hay una carta de Plan B / WhatsApp en pantalla
+  const t = e.turno;
+  const j = t && jugador(t.jugadorId);
+  const c = j && S.tablero.casillas[j.posicion];
+  const toca = !!c && t.fase === 'decidir' && COMPRABLES.includes(c.tipo) && !S.posForzada.has(j.id);
+  const clave = toca ? `${j.id}:${c.id}` : null;
+
+  if (clave !== S.carta.clave) {
+    if (!clave) return cerrarCarta();
+    S.carta.clave = clave;
+    S.carta.comprada = null;
+    // El "pago" del alquiler llega justo antes que este "estado": lo enseñamos en la carta
+    const pago = S.carta.ultimoPago;
+    S.carta.alquiler = pago && pago.de === j.id && pago.a && Date.now() - pago.t < 3000 ? pago : null;
+    const grupo = c.grupo && S.tablero.grupos[c.grupo];
+    abrirCarta({
+      cabecera: grupo ? grupo.nombre : (c.tipo === 'transporte' ? 'Transporte' : 'Servicio'),
+      colorCabecera: grupo ? grupo.color : null,
+      emoji: c.emoji,
+      nombre: c.nombre,
+      datos: datosAlquiler(c),
+    });
+  }
+  // Estado: libre, de alguien o recién comprado
+  const p = (e.propiedades || {})[c.id];
+  const dueno = p && jugador(p.dueno);
+  if (S.carta.comprada === c.id && dueno) return;
+  const alquiler = S.carta.alquiler;
+  if (alquiler && dueno && alquiler.a === dueno.id) {
+    ponerEstadoCarta(`${j.nombre} paga ${euros(alquiler.importe)} a ${dueno.ficha} ${dueno.nombre}`, dueno, !alquiler.visto);
+    alquiler.visto = true;
+  } else if (dueno) {
+    ponerEstadoCarta(`De ${dueno.ficha} ${dueno.nombre}`, dueno);
+  } else {
+    ponerEstadoCarta(t.puedeComprar ? `¿${j.nombre} lo compra?` : 'Libre');
+  }
+}
+
+function abrirCartaSuerte(d) {
+  const whatsapp = d.mazo === 'whatsapp';
+  S.carta.clave = 'suerte';
+  S.carta.suerteHasta = Date.now() + MS_CARTA_SUERTE;
+  abrirCarta({
+    clase: 'suerte',
+    cabecera: whatsapp ? 'Grupo de WhatsApp' : 'Plan B',
+    colorCabecera: whatsapp ? '#3ccf7a' : '#a98bff',
+    emoji: whatsapp ? '💬' : '🎲',
+    nombre: d.texto,
+    estado: nombreDe(d.jugadorId),
+  });
+  setTimeout(() => {
+    if (Date.now() < S.carta.suerteHasta) return;
+    cerrarCarta();
+    if (S.estado && S.estado.fase === 'jugando') revisarCarta(S.estado);
+  }, MS_CARTA_SUERTE + 50);
 }
 
 // ---------- Lobby ----------
@@ -402,29 +554,32 @@ function onEstado(e) {
   else if (e.fase !== 'fin') pintarLobby(e);
 }
 
+// Los textos de compras, pagos y cartas ya llegan como "aviso" del servidor:
+// estos eventos solo disparan animaciones.
+
 function onDados(d) {
-  // F1: la ficha va directa al destino. F2: dados girando y salto casilla a casilla.
-  mostrarDados(d.d1, d.d2);
-  forzarPosicion(d.jugadorId, d.hasta);
-  if (S.estado) pintarFichas(S.estado);
+  cerrarCarta();
+  mostrarDados(d.d1, d.d2, true);
+  animarMovimiento(d);
   evento(`${nombreDe(d.jugadorId)} saca ${d.d1} y ${d.d2}${d.dobles ? ': ¡dobles!' : ''}`);
 }
 
 function onCompra(d) {
-  const c = S.tablero.casillas[d.casilla];
-  if (c) evento(`${nombreDe(d.jugadorId)} compra ${c.emoji} ${c.nombre}`);
+  const comprador = jugador(d.jugadorId);
+  if (!comprador) return;
+  if (S.carta.clave === `${d.jugadorId}:${d.casilla}`) {
+    S.carta.comprada = d.casilla;
+    ponerEstadoCarta(`¡Comprado por ${comprador.ficha} ${comprador.nombre}!`, comprador, true);
+  }
 }
 
 function onPago(d) {
-  // F3: monedas volando y contador animado. De momento solo el texto.
-  const motivo = d.motivo ? ` (${d.motivo})` : '';
-  if (!d.de) evento(`${nombreDe(d.a)} cobra ${euros(d.importe)}${motivo}`);
-  else evento(`${nombreDe(d.de)} paga ${euros(d.importe)} a ${nombreDe(d.a)}${motivo}`);
+  // F3: monedas volando y contador animado
+  S.carta.ultimoPago = { ...d, t: Date.now() };
 }
 
 function onCarta(d) {
-  const mazo = d.mazo === 'whatsapp' ? '💬 Grupo de WhatsApp' : '🎲 Plan B';
-  evento(`${mazo}: ${d.texto}`);
+  abrirCartaSuerte(d);
 }
 
 function onError(d) {
@@ -589,11 +744,18 @@ function servidorDemo() {
   let estado = null;
   let finEn = 0;
   let limite = 0;
+  let autoFin = null;
   let pendiente = null;
+  let mazoDemo = 0;
 
   const dado = () => 1 + Math.floor(Math.random() * 6);
   const buscar = (id) => estado.jugadores.find((j) => j.id === id);
   const luego = (ms, fn) => { clearTimeout(pendiente); pendiente = setTimeout(fn, ms); };
+  const aviso = (texto) => enviar('aviso', texto);
+  const CARTAS_DEMO = [
+    { mazo: 'whatsapp', texto: 'Bizum de un amigo: +50 € (carta de prueba)' },
+    { mazo: 'planb', texto: 'Encuentras 20 € en la chaqueta (carta de prueba)' },
+  ];
 
   function recalcular() {
     for (const j of estado.jugadores) {
@@ -609,14 +771,19 @@ function servidorDemo() {
     if (estado.fase === 'jugando') {
       recalcular();
       estado.restanteS = Math.max(0, Math.ceil((finEn - Date.now()) / 1000));
-      if (estado.turno) estado.turno.quedan = Math.max(0, Math.ceil((limite - Date.now()) / 1000));
+      if (estado.turno) {
+        estado.turno.quedan = Math.max(0, Math.ceil((limite - Date.now()) / 1000));
+        estado.turno.autoFinEn = autoFin ? Math.max(0, Math.ceil((autoFin - Date.now()) / 1000)) : null;
+      }
     }
     enviar('estado', estado);
   }
 
-  function fijarFase(fase, extraMs = 0) {
+  /** autoFinMs: como el servidor, en "decidir" sin nada que decidir el turno acaba solo. */
+  function fijarFase(fase, extraMs = 0, autoFinMs = null) {
     estado.turno.fase = fase;
     limite = Date.now() + extraMs + reglas.turno_segundos * 1000;
+    autoFin = autoFinMs ? Date.now() + autoFinMs : null;
     emitirEstado();
   }
 
@@ -659,8 +826,8 @@ function servidorDemo() {
   }
 
   function empezarTurno(j) {
-    estado.turno = { jugadorId: j.id, fase: 'tirar', quedan: reglas.turno_segundos, puedeComprar: false };
-    enviar('aviso', `Turno de ${j.ficha} ${j.nombre}`);
+    estado.turno = { jugadorId: j.id, fase: 'tirar', quedan: reglas.turno_segundos, puedeComprar: false, autoFinEn: null };
+    aviso(`Turno de ${j.ficha} ${j.nombre}`);
     fijarFase(j.enCarcel ? 'carcel' : 'tirar');
     luego(2200, () => (j.enCarcel ? salirCarcel(j) : tirar(j)));
   }
@@ -682,6 +849,7 @@ function servidorDemo() {
   function salirCarcel(j) {
     j.enCarcel = false;
     pagar(j, null, 50, 'Salir de Sin batería');
+    aviso(`🔋 ${j.nombre} sale de Sin batería: paga 50 €`);
     tirar(j);
   }
 
@@ -698,9 +866,10 @@ function servidorDemo() {
       j.posicion = hasta;
       if (desde + pasos >= casillas.length) {
         pagar(null, j, casillas[0].cobro, casillas[0].nombre);
+        aviso(`${j.nombre} pasa por la Salida y cobra ${casillas[0].cobro} €`);
       }
       const c = casillas[hasta];
-      enviar('aviso', `${j.nombre} cae en ${c.emoji} ${c.nombre}`);
+      aviso(`${j.nombre} cae en ${c.emoji} ${c.nombre}`);
       aplicar(j, c);
     });
   }
@@ -711,36 +880,46 @@ function servidorDemo() {
     if (comprable && !p && j.dinero >= c.precio) {
       estado.turno.puedeComprar = true;
       fijarFase('decidir');
-      luego(1800, () => decidir(j, c));
+      luego(2600, () => decidir(j, c));
       return;
     }
     if (comprable && p && p.dueno !== j.id) {
-      const base = c.alquiler || (c.tipo === 'transporte' ? reglas.alquiler_transporte[0] : 4 * 7);
-      pagar(j, buscar(p.dueno), base, `alquiler de ${c.nombre}`);
+      const dueno = buscar(p.dueno);
+      const importe = c.alquiler || (c.tipo === 'transporte' ? reglas.alquiler_transporte[0] : 4 * 7);
+      pagar(j, dueno, importe, `Alquiler de ${c.nombre}`);
+      aviso(`${j.nombre} paga ${importe} € a ${dueno.nombre} por ${c.nombre}`);
     }
-    if (c.tipo === 'impuesto') pagar(j, null, c.importe, c.nombre);
-    if (c.tipo === 'carta') enviar('carta', { jugadorId: j.id, mazo: c.mazo, texto: 'Carta de prueba del modo demo' });
+    if (c.tipo === 'impuesto') {
+      pagar(j, null, c.importe, c.nombre);
+      aviso(`${j.nombre} paga ${c.importe} € (${c.nombre})`);
+    }
+    if (c.tipo === 'carta') {
+      const carta = CARTAS_DEMO[mazoDemo++ % CARTAS_DEMO.length];
+      enviar('carta', { jugadorId: j.id, mazo: c.mazo, texto: carta.texto });
+      aviso(`${j.nombre}: ${carta.texto}`);
+    }
     if (c.tipo === 've_carcel') {
       j.posicion = 10;
       j.enCarcel = true;
-      enviar('aviso', `📵 A ${j.nombre} se le muere el móvil`);
+      aviso(`📵 ${j.nombre} se queda sin batería`);
     }
-    fijarFase('decidir');
-    luego(1500, siguiente);
+    fijarFase('decidir', 0, 2000);
+    luego(2000, siguiente);
   }
 
   function decidir(j, c) {
     estado.turno.puedeComprar = false;
     if (Math.random() < 0.75) {
       estado.propiedades[c.id] = { dueno: j.id, nivel: 0 };
-      j.dinero -= c.precio;
+      pagar(j, null, c.precio, `Compra de ${c.nombre}`);
       enviar('compra', { jugadorId: j.id, casilla: c.id });
-      enviar('pago', { de: j.id, a: null, importe: c.precio, motivo: `compra de ${c.nombre}` });
+      aviso(`${j.ficha} ${j.nombre} compra ${c.emoji} ${c.nombre} por ${c.precio} €`);
+      fijarFase('decidir', 0, 2000);
+      luego(2000, siguiente);
     } else {
-      enviar('aviso', `${j.nombre} pasa de ${c.nombre}`);
+      aviso(`${j.nombre} pasa`);
+      siguiente();
     }
-    emitirEstado();
-    luego(1300, siguiente);
   }
 
   /** QR de mentira (no se puede escanear) para ver el lobby en modo demo. */

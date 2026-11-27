@@ -376,7 +376,15 @@ button { font: inherit; }
   height: 100%;
   transform-style: preserve-3d;
   transform: rotateX(-16deg) rotateY(20deg);
-  transition: transform .7s cubic-bezier(.2, .9, .25, 1);
+  transition: transform 1s cubic-bezier(.15, .75, .25, 1);
+}
+/* Al tirar, el dado salta mientras gira */
+.dado.lanzado { animation: lanzar 1s ease-out; }
+@keyframes lanzar {
+  25% { translate: 0 calc(var(--u) * -5); }
+  55% { translate: 0 0; }
+  72% { translate: 0 calc(var(--u) * -1.2); }
+  100% { translate: 0 0; }
 }
 .cara {
   position: absolute;
@@ -429,6 +437,94 @@ button { font: inherit; }
 .ficha.en-carcel { filter: saturate(.35) brightness(.8); }
 .ficha.arruinado { opacity: .25; }
 @keyframes latido { 50% { transform: scale(1.12); } }
+/* Movimiento casilla a casilla: cada paso es un saltito de 150 ms */
+.ficha.en-ruta { transition-duration: .13s; transition-timing-function: linear; z-index: 5; }
+.ficha.salto { animation: salto .15s ease-out; }
+@keyframes salto { 50% { translate: 0 calc(var(--u) * -1.9); scale: 1.18; } }
+
+/* ---------- Carta grande (local, Plan B, WhatsApp) ---------- */
+.carta {
+  grid-area: 2 / 2 / 11 / 11;
+  place-self: center;
+  z-index: 4;
+  width: calc(var(--u) * 31);
+  perspective: calc(var(--u) * 140);
+  pointer-events: none;
+}
+.carta[hidden] { display: none; }
+.carta-giro {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: voltear .85s cubic-bezier(.3, 1.25, .5, 1) both;
+}
+@keyframes voltear {
+  from { transform: translateY(calc(var(--u) * 12)) rotateY(180deg) scale(.55); }
+  to { transform: none; }
+}
+.carta-frente, .carta-dorso {
+  border-radius: calc(var(--u) * 1.8);
+  backface-visibility: hidden;
+  box-shadow: 0 0 0 calc(var(--u) * .5) var(--negro), 0 calc(var(--u) * 3) calc(var(--u) * 7) rgba(0, 0, 0, .65);
+}
+.carta-frente {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #fbf9ff;
+  color: var(--negro);
+  text-align: center;
+}
+.carta-dorso {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  background: repeating-conic-gradient(var(--negro) 0 25%, var(--taxi) 0 50%) 0 0 / calc(var(--u) * 4.4) calc(var(--u) * 4.4);
+}
+.carta-cabecera {
+  align-self: stretch;
+  margin: 0;
+  padding: calc(var(--u) * 1.3) calc(var(--u) * 1.5);
+  background: var(--cabecera, var(--suave));
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 700;
+  font-size: calc(var(--u) * 1.55);
+}
+.carta-emoji { margin: calc(var(--u) * 1.8) 0 0; font-size: calc(var(--u) * 7); line-height: 1; }
+.carta-nombre {
+  margin: calc(var(--u) * 1) calc(var(--u) * 2) 0;
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 900;
+  font-size: calc(var(--u) * 2.7);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.carta.suerte .carta-nombre { font-family: 'Manrope', sans-serif; font-weight: 800; font-size: calc(var(--u) * 2.3); margin-bottom: calc(var(--u) * 2.5); }
+.carta-datos {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: calc(var(--u) * .6) calc(var(--u) * 1.5);
+  align-self: stretch;
+  margin: calc(var(--u) * 1.6) calc(var(--u) * 2.4) 0;
+  padding-top: calc(var(--u) * 1.3);
+  border-top: calc(var(--u) * .15) solid #e2ddf2;
+  font-size: calc(var(--u) * 1.55);
+}
+.carta-datos:empty { display: none; }
+.carta-datos dt { text-align: left; color: #4a4670; }
+.carta-datos dd { margin: 0; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.carta-estado {
+  margin: calc(var(--u) * 1.8) calc(var(--u) * 1.5) calc(var(--u) * 2.2);
+  padding: calc(var(--u) * .7) calc(var(--u) * 1.6);
+  border-radius: 999px;
+  background: #ebe7f7;
+  font-weight: 800;
+  font-size: calc(var(--u) * 1.6);
+}
+.carta-estado:empty { display: none; }
+.carta-estado.con-dueno { background: var(--dueno); }
+.carta-estado.sello { animation: sello .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes sello { from { transform: scale(2.4) rotate(-10deg); opacity: 0; } }
 
 /* ============================================================
    Lateral: reloj, turno y ranking
