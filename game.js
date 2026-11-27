@@ -14,6 +14,9 @@ const COLORES = ['#ff4fd8', '#3cf0ff', '#ffd23c', '#3ccf7a', '#ff9a3c', '#a98bff
 const FICHAS = ['🚕', '🛵', '🚲', '🛴', '🚌', '🚗'];
 const FASES_ESPERA = ['tirar', 'decidir', 'carcel']; // fases en las que se espera al jugador
 const MS_AUTO_FIN = 2000; // en "decidir" sin nada que decidir, el turno acaba solo
+const COMPRABLES = ['local', 'transporte', 'servicio'];
+const CARCEL = CASILLAS.find((c) => c.tipo === 'carcel').id;
+const MULTA_CARCEL = CASILLAS[CARCEL].multa;
 const GRUPOS = {}; // grupo → [ids de casilla]
 for (const c of CASILLAS) if (c.grupo) (GRUPOS[c.grupo] = GRUPOS[c.grupo] || []).push(c.id);
 
@@ -38,7 +41,7 @@ class Partida {
     this.fase = 'lobby'; // lobby | jugando | fin
     this.jugadores = [];
     this.propiedades = {}; // { [casillaId]: { dueno, nivel } }
-    this.turno = null; // { jugadorId, fase, desde, limite, autoFin, doblesSeguidos, dobles }
+    this.turno = null; // { jugadorId, fase, desde, limite, autoFin, doblesSeguidos, dobles, ultimaTirada }
     this.finEn = null;
     this.temporizador = null;
   }
@@ -104,7 +107,10 @@ class Partida {
 
   // ---------- turnos ----------
   empezarTurno(j) {
-    this.turno = { jugadorId: j.id, fase: null, desde: 0, limite: 0, autoFin: null, doblesSeguidos: 0, dobles: false };
+    this.turno = {
+      jugadorId: j.id, fase: null, desde: 0, limite: 0, autoFin: null,
+      doblesSeguidos: 0, dobles: false, ultimaTirada: 0,
+    };
     this.aviso(`Turno de ${j.ficha} ${j.nombre}`);
     this.fijarFase(j.enCarcel ? 'carcel' : 'tirar');
   }
@@ -151,16 +157,51 @@ class Partida {
 
   // ---------- acciones del jugador ----------
   tirar(jugadorId) {
-    const err = this.comprobarTurno(jugadorId, ['tirar']);
+    const err = this.comprobarTurno(jugadorId, ['tirar', 'carcel']);
     if (err) return { ok: false, msg: err };
     const j = this.jugador(jugadorId);
     const d1 = this.dado();
     const d2 = this.dado();
     const dobles = d1 === d2;
+    this.turno.ultimaTirada = d1 + d2;
+    if (this.turno.fase === 'carcel') return this.tirarEnCarcel(j, d1, d2, dobles);
+
     this.turno.dobles = dobles;
     if (dobles) this.turno.doblesSeguidos++;
-    this.moverPasos(j, d1 + d2, { d1, d2, dobles });
+    if (this.turno.doblesSeguidos >= 3) {
+      // 3 dobles seguidos: no se mueve, va directo a Sin batería
+      this.turno.dobles = false;
+      this.animarDados(j, d1, d2, 0, () => {
+        this.aviso(`${j.nombre} saca 3 dobles seguidos`);
+        this.enviarACarcel(j);
+        this.fijarFase('decidir');
+      });
+      return { ok: true, msg: `${d1} + ${d2}: ¡tercer doble seguido! Vas a Sin batería` };
+    }
+    this.animarDados(j, d1, d2, d1 + d2, () => this.aplicarCasilla(j));
     return { ok: true, msg: `Has sacado ${d1} + ${d2}` };
+  }
+
+  /** En Sin batería: dobles → sale y mueve; al tercer intento fallido paga la multa y mueve. */
+  tirarEnCarcel(j, d1, d2, dobles) {
+    this.turno.dobles = false; // salir con dobles no da otra tirada
+    if (dobles) {
+      this.salirCarcel(j, '¡dobles!');
+      this.animarDados(j, d1, d2, d1 + d2, () => this.aplicarCasilla(j));
+      return { ok: true, msg: `${d1} + ${d2}: ¡dobles! Sales de Sin batería` };
+    }
+    j.turnosCarcel++;
+    if (j.turnosCarcel >= 3) {
+      this.pagar(j, null, MULTA_CARCEL, 'Salir de Sin batería');
+      this.salirCarcel(j, `paga ${MULTA_CARCEL} € (tercer turno)`);
+      this.animarDados(j, d1, d2, d1 + d2, () => this.aplicarCasilla(j));
+      return { ok: true, msg: `${d1} + ${d2}: tercer turno, pagas ${MULTA_CARCEL} € y sales` };
+    }
+    this.animarDados(j, d1, d2, 0, () => {
+      this.aviso(`${j.nombre} sigue sin batería (${j.turnosCarcel}/3)`);
+      this.siguienteTurno();
+    });
+    return { ok: true, msg: `${d1} + ${d2}: no son dobles, sigues sin batería` };
   }
 
   pasar(jugadorId) {
@@ -173,11 +214,21 @@ class Partida {
   comprar(jugadorId) {
     const err = this.comprobarTurno(jugadorId, ['decidir']);
     if (err) return { ok: false, msg: err };
-    return { ok: false, msg: 'Comprar llega en la fase 2' };
+    const j = this.jugador(jugadorId);
+    const c = CASILLAS[j.posicion];
+    if (!COMPRABLES.includes(c.tipo)) return { ok: false, msg: 'Esta casilla no se puede comprar' };
+    if (this.propiedades[c.id]) return { ok: false, msg: 'Este sitio ya tiene dueño' };
+    if (j.dinero < c.precio) return { ok: false, msg: `No tienes suficiente dinero (${c.precio} €)` };
+    this.pagar(j, null, c.precio, `Compra de ${c.nombre}`);
+    this.propiedades[c.id] = { dueno: j.id, nivel: 0 };
+    this.emitir('compra', { jugadorId: j.id, casilla: c.id });
+    this.aviso(`${j.ficha} ${j.nombre} compra ${c.emoji} ${c.nombre} por ${c.precio} €`);
+    this.fijarFase('decidir'); // sigue en decidir (puede reformar o pasar; si no, acaba solo)
+    return { ok: true, msg: `Has comprado ${c.nombre}` };
   }
 
   reformar(jugadorId /* , casilla */) {
-    const err = this.comprobarTurno(jugadorId, ['tirar', 'decidir']);
+    const err = this.comprobarTurno(jugadorId, ['tirar', 'decidir', 'carcel']);
     if (err) return { ok: false, msg: err };
     return { ok: false, msg: 'Las reformas llegan en la fase 3' };
   }
@@ -185,28 +236,41 @@ class Partida {
   pagarSalida(jugadorId) {
     const err = this.comprobarTurno(jugadorId, ['carcel']);
     if (err) return { ok: false, msg: err };
-    return { ok: false, msg: 'Sin batería llega en la fase 2' };
+    const j = this.jugador(jugadorId);
+    if (j.dinero < MULTA_CARCEL) return { ok: false, msg: `No tienes ${MULTA_CARCEL} €` };
+    this.pagar(j, null, MULTA_CARCEL, 'Salir de Sin batería');
+    this.salirCarcel(j, `paga ${MULTA_CARCEL} €`);
+    this.fijarFase('tirar');
+    return { ok: true, msg: 'Has salido de Sin batería: ahora tira' };
   }
 
   usarPowerbank(jugadorId) {
     const err = this.comprobarTurno(jugadorId, ['carcel']);
     if (err) return { ok: false, msg: err };
-    return { ok: false, msg: 'El powerbank llega en la fase 3' };
+    const j = this.jugador(jugadorId);
+    if (!j.powerbank) return { ok: false, msg: 'No tienes powerbank' };
+    j.powerbank = false;
+    this.salirCarcel(j, 'usa el powerbank 🔋');
+    this.fijarFase('tirar');
+    return { ok: true, msg: 'Powerbank usado: ahora tira' };
   }
 
   // ---------- movimiento y casillas ----------
-  /** Mueve la ficha `pasos` casillas, emite `dados` y aplica la casilla tras la animación. */
-  moverPasos(j, pasos, dados) {
+  /**
+   * Emite `dados`, mueve la ficha `pasos` casillas (0 = se queda) y, tras la animación
+   * (pasos × msPaso + msExtra), actualiza la posición, cobra la Salida si pasa y llama a alLlegar().
+   */
+  animarDados(j, d1, d2, pasos, alLlegar) {
     const desde = j.posicion;
     const hasta = (((desde + pasos) % N) + N) % N;
     const pasaSalida = pasos > 0 && desde + pasos >= N;
-    this.emitir('dados', { jugadorId: j.id, d1: dados.d1, d2: dados.d2, dobles: dados.dobles, desde, hasta });
+    this.emitir('dados', { jugadorId: j.id, d1, d2, dobles: d1 === d2, desde, hasta });
     const ms = Math.abs(pasos) * this.msPaso + this.msExtra;
     this.fijarFase('animando', ms);
     this.programar(ms, () => {
       j.posicion = hasta; // la posición cambia en "estado" cuando la ficha ya ha llegado
       if (pasaSalida) this.cobrarSalida(j);
-      this.aplicarCasilla(j);
+      alLlegar();
     });
   }
 
@@ -218,17 +282,79 @@ class Partida {
     }, ms);
   }
 
+  /** Mueve dinero y emite `pago`. de/a = jugador o null (banco). */
+  pagar(de, a, importe, motivo) {
+    if (importe <= 0) return;
+    if (de) de.dinero -= importe;
+    if (a) a.dinero += importe;
+    this.emitir('pago', { de: de ? de.id : null, a: a ? a.id : null, importe, motivo });
+    // F3: si `de` queda en negativo → bancarrota
+  }
+
   cobrarSalida(j) {
     const cobro = CASILLAS[0].cobro;
-    j.dinero += cobro;
-    this.emitir('pago', { de: null, a: j.id, importe: cobro, motivo: CASILLAS[0].nombre });
+    this.pagar(null, j, cobro, CASILLAS[0].nombre);
     this.aviso(`${j.nombre} pasa por la Salida y cobra ${cobro} €`);
+  }
+
+  enviarACarcel(j) {
+    j.posicion = CARCEL;
+    j.enCarcel = true;
+    j.turnosCarcel = 0;
+    if (this.turno && this.turno.jugadorId === j.id) this.turno.dobles = false;
+    this.aviso(`📵 ${j.nombre} se queda sin batería`);
+  }
+
+  salirCarcel(j, como) {
+    j.enCarcel = false;
+    j.turnosCarcel = 0;
+    this.aviso(`🔋 ${j.nombre} sale de Sin batería: ${como}`);
+  }
+
+  /** Alquiler de una propiedad con dueño, según tablero.json → reglas. */
+  alquiler(casillaId) {
+    const c = CASILLAS[casillaId];
+    const p = this.propiedades[casillaId];
+    if (c.tipo === 'local') {
+      if (p.nivel > 0) return c.alquiler * R.reformas[p.nivel - 1].x;
+      return c.alquiler * (this.tieneGrupo(p.dueno, c.grupo) ? R.grupo_completo_x : 1);
+    }
+    const n = CASILLAS.filter((o) => o.tipo === c.tipo && this.propiedades[o.id] &&
+      this.propiedades[o.id].dueno === p.dueno).length;
+    if (c.tipo === 'transporte') return R.alquiler_transporte[n - 1];
+    if (c.tipo === 'servicio') return (this.turno.ultimaTirada || 0) * R.multiplicador_servicio[n - 1];
+    return 0;
   }
 
   aplicarCasilla(j) {
     const c = CASILLAS[j.posicion];
     this.aviso(`${j.nombre} cae en ${c.emoji} ${c.nombre}`);
-    // F2/F3: locales, alquileres, impuestos, cartas, Sin batería...
+    switch (c.tipo) {
+      case 'local':
+      case 'transporte':
+      case 'servicio': {
+        const p = this.propiedades[c.id];
+        if (p && p.dueno !== j.id) {
+          const dueno = this.jugador(p.dueno);
+          const importe = this.alquiler(c.id);
+          this.pagar(j, dueno, importe, `Alquiler de ${c.nombre}`);
+          this.aviso(`${j.nombre} paga ${importe} € a ${dueno.nombre} por ${c.nombre}`);
+        }
+        break;
+      }
+      case 'impuesto':
+        this.pagar(j, null, c.importe, c.nombre);
+        this.aviso(`${j.nombre} paga ${c.importe} € (${c.nombre})`);
+        break;
+      case 've_carcel':
+        this.enviarACarcel(j);
+        break;
+      case 'carta':
+        // F3: robar carta de c.mazo y ejecutar su acción
+        break;
+      default: // salida, carcel (de visita), parking: no pasa nada
+        break;
+    }
     this.fijarFase('decidir');
   }
 
@@ -244,8 +370,12 @@ class Partida {
     }
   }
 
+  /** ¿Puede comprar la casilla en la que está? (libre, comprable y con dinero suficiente) */
   puedeComprar() {
-    return false; // F2
+    if (!this.turno || this.turno.fase !== 'decidir') return false;
+    const j = this.jugadorTurno();
+    const c = CASILLAS[j.posicion];
+    return COMPRABLES.includes(c.tipo) && !this.propiedades[c.id] && j.dinero >= c.precio;
   }
 
   costeReforma(casillaId) {
@@ -286,7 +416,7 @@ class Partida {
     const id = this.turno.jugadorId;
     if (this.turno.fase === 'tirar') this.tirar(id);
     else if (this.turno.fase === 'decidir') this.pasar(id);
-    else if (this.turno.fase === 'carcel') this.siguienteTurno(); // F2: intentar dobles
+    else if (this.turno.fase === 'carcel') this.tirar(id); // intenta sacar dobles
   }
 
   destruir() {

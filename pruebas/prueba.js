@@ -78,6 +78,193 @@ async function pruebaPartida() {
   p.destruir();
 }
 
+// ---------------------------------------------------------------- 1b) Reglas F2 sin red
+async function pruebaF2() {
+  console.log('1b) Reglas F2: comprar, alquileres, impuestos, Sin batería');
+  const C = tablero.casillas;
+  const eventos = [];
+  const tiradas = [];
+  const p = new Partida('F2', 30, {
+    emitir: (ev, d) => eventos.push([ev, d]),
+    dado: () => tiradas.shift(),
+    msPaso: 0, msExtra: 0, msAutoFin: 60,
+  });
+  const a = p.unirse('Ian').jugador;
+  const b = p.unirse('Joan').jugador;
+  p.empezar();
+  const tirada = async (j, d1, d2) => {
+    tiradas.push(d1, d2);
+    const r = p.tirar(j.id);
+    assert.ok(r.ok, r.msg);
+    await esperar(5);
+    return r;
+  };
+  const ini = R.dinero_inicial;
+
+  // Comprar
+  await tirada(a, 1, 2); // 0 → 3 Pizza Gràcia
+  let e = p.estadoPublico();
+  assert.equal(e.turno.puedeComprar, true);
+  assert.equal(e.turno.autoFinEn, null);
+  assert.equal(p.comprar(b.id).ok, false);
+  assert.equal(p.comprar(a.id).ok, true);
+  assert.equal(a.dinero, ini - C[3].precio);
+  assert.equal(p.propiedades[3].dueno, a.id);
+  assert.ok(eventos.some(([ev, d]) => ev === 'compra' && d.casilla === 3 && d.jugadorId === a.id));
+  e = p.estadoPublico();
+  assert.equal(e.turno.puedeComprar, false);
+  assert.equal(e.turno.fase, 'decidir');
+  assert.equal(e.turno.autoFinEn, 1);
+  assert.equal(p.comprar(a.id).ok, false);
+  p.pasar(a.id);
+  ok('comprar: descuenta precio, emite compra, sigue en decidir con fin automático');
+
+  // Alquiler simple
+  await tirada(b, 1, 2); // 0 → 3, de Ian
+  assert.equal(b.dinero, ini - C[3].alquiler);
+  assert.equal(a.dinero, ini - C[3].precio + C[3].alquiler);
+  assert.ok(eventos.some(([ev, d]) => ev === 'pago' && d.de === b.id && d.a === a.id && d.importe === C[3].alquiler));
+  assert.equal(p.estadoPublico().turno.puedeComprar, false);
+  p.pasar(b.id);
+  ok('alquiler simple pagado al dueño');
+
+  // Cálculos de alquiler
+  p.propiedades[1] = { dueno: a.id, nivel: 0 };
+  assert.equal(p.alquiler(3), C[3].alquiler * R.grupo_completo_x);
+  assert.equal(p.hayReformaPosible(a), true);
+  p.propiedades[3].nivel = 2;
+  assert.equal(p.alquiler(3), C[3].alquiler * R.reformas[1].x);
+  p.propiedades[3].nivel = 0;
+  p.propiedades[5] = { dueno: a.id, nivel: 0 };
+  assert.equal(p.alquiler(5), R.alquiler_transporte[0]);
+  p.propiedades[15] = { dueno: a.id, nivel: 0 };
+  p.propiedades[25] = { dueno: a.id, nivel: 0 };
+  assert.equal(p.alquiler(5), R.alquiler_transporte[2]);
+  p.propiedades[12] = { dueno: a.id, nivel: 0 };
+  p.turno.ultimaTirada = 7;
+  assert.equal(p.alquiler(12), 7 * R.multiplicador_servicio[0]);
+  p.propiedades[28] = { dueno: a.id, nivel: 0 };
+  assert.equal(p.alquiler(12), 7 * R.multiplicador_servicio[1]);
+  ok('alquileres: grupo completo ×2, reformas, transporte 1-4, servicio dados×4/×10');
+
+  // Servicio de verdad: Joan cae en VTC (28) con un 5
+  p.empezarTurno(b);
+  b.posicion = 23;
+  let d0 = b.dinero;
+  await tirada(b, 1, 4);
+  assert.equal(b.posicion, 28);
+  assert.equal(b.dinero, d0 - 5 * R.multiplicador_servicio[1]);
+  ok('cae en servicio: paga dados × multiplicador');
+
+  // Impuesto
+  p.empezarTurno(b);
+  b.posicion = 0;
+  d0 = b.dinero;
+  await tirada(b, 1, 3); // → 4 Entrada VIP
+  assert.equal(b.dinero, d0 - C[4].importe);
+  ok(`impuesto ${C[4].nombre}: −${C[4].importe} €`);
+
+  // ¡Se te muere el móvil! → Sin batería, sin cobrar la Salida, y el turno acaba solo
+  p.empezarTurno(b);
+  b.posicion = 27;
+  d0 = b.dinero;
+  await tirada(b, 1, 2); // → 30
+  assert.equal(b.posicion, 10);
+  assert.equal(b.enCarcel, true);
+  assert.equal(b.dinero, d0);
+  assert.equal(p.estadoPublico().jugadores[1].enCarcel, true);
+  await esperar(90);
+  assert.equal(p.turno.jugadorId, a.id);
+  ok('casilla 30 → Sin batería y el turno pasa');
+
+  // En Sin batería: falla los dobles
+  p.empezarTurno(b);
+  assert.equal(p.turno.fase, 'carcel');
+  assert.equal(p.pasar(b.id).ok, false);
+  await tirada(b, 1, 2);
+  assert.equal(b.posicion, 10);
+  assert.equal(b.turnosCarcel, 1);
+  assert.equal(p.turno.jugadorId, a.id);
+  ok('Sin batería: sin dobles se queda y pasa el turno');
+
+  // Pagar 50 €
+  p.empezarTurno(b);
+  d0 = b.dinero;
+  assert.equal(p.usarPowerbank(b.id).ok, false);
+  assert.equal(p.pagarSalida(b.id).ok, true);
+  assert.equal(b.dinero, d0 - C[10].multa);
+  assert.equal(b.enCarcel, false);
+  assert.equal(p.turno.fase, 'tirar');
+  ok('pagar_salida: −50 € y a tirar');
+
+  // Powerbank
+  p.enviarACarcel(b);
+  b.powerbank = true;
+  p.empezarTurno(b);
+  assert.equal(p.usarPowerbank(b.id).ok, true);
+  assert.equal(b.powerbank, false);
+  assert.equal(b.enCarcel, false);
+  assert.equal(p.turno.fase, 'tirar');
+  ok('usar_powerbank: sale gratis');
+
+  // Sale con dobles: se mueve y no vuelve a tirar
+  p.enviarACarcel(b);
+  p.empezarTurno(b);
+  await tirada(b, 3, 3); // 10 → 16
+  assert.equal(b.enCarcel, false);
+  assert.equal(b.posicion, 16);
+  p.pasar(b.id);
+  assert.equal(p.turno.jugadorId, a.id);
+  ok('sale con dobles, avanza y no repite tirada');
+
+  // Tercer turno: paga 50 € obligatoriamente y avanza
+  p.enviarACarcel(b);
+  b.turnosCarcel = 2;
+  p.empezarTurno(b);
+  d0 = b.dinero;
+  await tirada(b, 1, 2); // 10 → 13 Paradiso (libre)
+  assert.equal(b.enCarcel, false);
+  assert.equal(b.posicion, 13);
+  assert.equal(b.dinero, d0 - C[10].multa);
+  p.pasar(b.id);
+  ok('tercer turno sin dobles: paga 50 € y avanza');
+
+  // 3 dobles seguidos → Sin batería
+  p.empezarTurno(a);
+  a.posicion = 0;
+  await tirada(a, 1, 1); // → 2
+  p.pasar(a.id);
+  assert.equal(p.turno.fase, 'tirar');
+  await tirada(a, 2, 2); // → 6
+  p.pasar(a.id);
+  assert.equal(p.turno.jugadorId, a.id);
+  await tirada(a, 3, 3);
+  assert.equal(a.posicion, 10);
+  assert.equal(a.enCarcel, true);
+  p.pasar(a.id);
+  assert.equal(p.turno.jugadorId, b.id);
+  ok('3 dobles seguidos → Sin batería sin moverse');
+
+  // Sin dinero no puede comprar
+  p.empezarTurno(b);
+  b.posicion = 36;
+  b.dinero = 100;
+  await tirada(b, 1, 2); // → 39 Eclipse (400 €)
+  assert.equal(p.estadoPublico().turno.puedeComprar, false);
+  assert.equal(p.comprar(b.id).ok, false);
+  ok('sin dinero suficiente no puede comprar');
+
+  // Desconectado en Sin batería: el turno automático intenta dobles
+  p.enviarACarcel(b);
+  p.empezarTurno(b);
+  tiradas.push(2, 5);
+  p.autoJugar();
+  await esperar(5);
+  assert.equal(b.turnosCarcel, 1);
+  ok('turno automático en Sin batería intenta dobles');
+  p.destruir();
+}
+
 // ---------------------------------------------------------------- 2) Servidor + sockets
 function cliente(url) {
   const s = io(url, { transports: ['websocket'], forceNew: true });
@@ -141,38 +328,64 @@ async function pruebaServidor() {
     assert.equal((await una(otro(e0.turno.jugadorId), 'resultado')).ok, false);
     ok('tirar fuera de turno → resultado ok:false');
 
-    // Jugar 4 tiradas
-    for (let i = 0; i < 4; i++) {
+    // Jugar 8 tiradas: compra si puede, pasa o deja que el turno acabe solo
+    let autoProbado = false;
+    let compras = 0;
+    for (let i = 0; i < 8; i++) {
       const e = tv.ultimo.estado;
-      assert.equal(e.turno.fase, 'tirar');
+      assert.ok(['tirar', 'carcel'].includes(e.turno.fase), 'fase ' + e.turno.fase);
       const m = moviles[e.turno.jugadorId];
       const t0 = Date.now();
       m.emit('tirar');
       const d = await una(tv, 'dados');
-      assert.equal((d.desde + d.d1 + d.d2) % 40, d.hasta);
+      const pasos = d.hasta === d.desde ? 0 : (d.hasta - d.desde + 40) % 40;
       // esperar a que el servidor aplique la casilla (pasos × 150 + 1200 ms)
-      while (tv.ultimo.estado.turno.fase !== 'decidir') await esperar(50);
+      while (tv.ultimo.estado.turno.fase !== 'animando') await esperar(10); // llega justo después de dados
+      while (tv.ultimo.estado.turno.fase === 'animando') await esperar(30);
       const espera = Date.now() - t0;
-      const minimo = (d.d1 + d.d2) * 150 + 1200;
+      const minimo = pasos * 150 + 1200;
       assert.ok(espera >= minimo - 100, `espera ${espera} < ${minimo}`);
       const yo = tv.ultimo.estado.jugadores.find((j) => j.id === d.jugadorId);
-      assert.equal(yo.posicion, d.hasta);
-      const autoFinEn = tv.ultimo.estado.turno.autoFinEn;
-      let como = 'pasar';
-      if (autoFinEn !== null && i === 3) {
-        // última tirada: no pulsamos nada y el turno debe acabar solo a los 2 s
-        assert.ok(autoFinEn <= 2, 'autoFinEn ' + autoFinEn);
-        const t1 = Date.now();
-        while (tv.ultimo.estado.turno.fase === 'decidir') await esperar(50);
-        como = `auto en ${Date.now() - t1} ms`;
+      let como;
+      if (tv.ultimo.estado.turno.fase !== 'decidir') {
+        como = `sigue en Sin batería → turno de otro`;
       } else {
-        m.emit('pasar');
-        await una(m, 'resultado');
-        await esperar(50);
+        if (!yo.enCarcel) assert.equal(yo.posicion, d.hasta);
+        let compro = false;
+        if (tv.ultimo.estado.turno.puedeComprar) {
+          assert.equal(tv.ultimo.estado.turno.autoFinEn, null);
+          m.emit('comprar');
+          const [r, c] = await Promise.all([una(m, 'resultado'), una(tv, 'compra')]);
+          assert.ok(r.ok, r.msg);
+          assert.equal(c.casilla, d.hasta);
+          await esperar(30);
+          assert.equal(tv.ultimo.estado.propiedades[d.hasta].dueno, d.jugadorId);
+          compras++;
+          compro = true;
+        }
+        const autoFinEn = tv.ultimo.estado.turno.autoFinEn;
+        if (autoFinEn !== null && !autoProbado) {
+          // no pulsamos nada: el turno debe acabar solo a los 2 s
+          assert.ok(autoFinEn <= 2, 'autoFinEn ' + autoFinEn);
+          const t1 = Date.now();
+          while (tv.ultimo.estado.turno.fase === 'decidir') await esperar(50);
+          const ms = Date.now() - t1;
+          assert.ok(ms >= 1800 && ms < 2600, 'autofin ' + ms);
+          autoProbado = true;
+          como = `auto en ${ms} ms`;
+        } else {
+          m.emit('pasar');
+          assert.ok((await una(m, 'resultado')).ok);
+          await esperar(50);
+          como = 'pasar';
+        }
+        if (compro) como = 'compra + ' + como;
       }
-      console.log(`     tirada ${i + 1}: ${d.d1}+${d.d2}${d.dobles ? ' (dobles)' : ''} ${d.desde}→${d.hasta} (${espera} ms, autoFinEn=${autoFinEn}, ${como})`);
+      const dinero = tv.ultimo.estado.jugadores.find((j) => j.id === d.jugadorId).dinero;
+      console.log(`     tirada ${i + 1}: ${d.d1}+${d.d2}${d.dobles ? ' (dobles)' : ''} ${d.desde}→${d.hasta} · ${dinero} € · ${como}`);
     }
-    ok('4 tiradas con animación respetada, turnos alternos y fin automático');
+    assert.ok(autoProbado, 'no se ha probado el fin automático');
+    ok(`8 tiradas: animación respetada, ${compras} compras por socket y fin automático a los 2 s`);
 
     // Reconexión: el jugador del turno se desconecta → juega solo → vuelve
     const idTurno = tv.ultimo.estado.turno.jugadorId;
@@ -206,6 +419,7 @@ async function pruebaServidor() {
 
 (async () => {
   await pruebaPartida();
+  await pruebaF2();
   await pruebaServidor();
   console.log('\n✅ Todo OK');
   process.exit(0);
