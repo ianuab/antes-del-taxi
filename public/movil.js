@@ -211,6 +211,7 @@ function pintarDecidir(e, yo, t, quedan) {
 
   $('#botones-compra').hidden = !t.puedeComprar;
   $('#btn-pasar').hidden = !!t.puedeComprar;
+  if (comprable) $('#btn-comprar').textContent = `Comprar por ${euros(c.precio)}`;
   const cuenta = $('#decidir-cuenta');
   cuenta.textContent = t.autoFinEn != null ? `Siguiente turno en ${t.autoFinEn} s` : `${quedan} s para decidir`;
   cuenta.classList.toggle('urgente', t.autoFinEn == null && quedan <= 10);
@@ -231,9 +232,10 @@ function pintarJuego(e, yo) {
   S.dinero = yo.dinero;
 
   const casilla = S.tablero.casillas[yo.posicion];
-  $('#mi-casilla').textContent = casilla
-    ? `Estás en ${casilla.emoji} ${casilla.nombre}${yo.enCarcel ? ' (sin batería)' : ''}`
-    : '';
+  let dondeEstoy = casilla ? `Estás en ${casilla.emoji} ${casilla.nombre}` : '';
+  if (yo.enCarcel) dondeEstoy = '🪫 Estás sin batería';
+  else if (casilla && casilla.tipo === 'carcel') dondeEstoy += ', de visita';
+  $('#mi-casilla').textContent = dondeEstoy;
 
   // ¿De quién es el turno?
   const t = e.turno;
@@ -427,7 +429,8 @@ iniciar();
 // ============================================================
 // MODO DEMO (?demo=1): servidor falso para probar el mando sin el
 // servidor de Ian. Parte del "estado" de ejemplo de DISENO.md: tú eres
-// j2 y juegas contra Ian, que tira solo. No es la lógica real.
+// j2 (empiezas en Sin batería) y juegas contra Ian, que juega solo.
+// Imita los eventos del servidor real, pero no es la lógica real.
 // ============================================================
 
 function servidorDemo() {
@@ -455,20 +458,28 @@ function servidorDemo() {
   };
   const casillas = S.tablero.casillas;
   const reglas = S.tablero.reglas;
+  const N = casillas.length;
   let estado = null;
   let finEn = 0;
   let limite = 0;
+  let autoFin = null;
   let pendiente = null;
+  let intentos = 0;
 
   const dado = () => 1 + Math.floor(Math.random() * 6);
   const buscar = (id) => estado.jugadores.find((j) => j.id === id);
   const luego = (ms, fn) => { clearTimeout(pendiente); pendiente = setTimeout(fn, ms); };
-  const esMiTurno = (fase) => estado && estado.fase === 'jugando' && estado.turno.jugadorId === YO && estado.turno.fase === fase;
+  const aviso = (texto) => enviar('aviso', texto);
+  const turnoDe = () => buscar(estado.turno.jugadorId);
+  const esMiTurno = (...fases) => !!estado && estado.fase === 'jugando' &&
+    estado.turno.jugadorId === YO && fases.includes(estado.turno.fase);
+  const responder = (ok, msg = '') => enviar('resultado', { ok, msg });
 
   function emitirEstado() {
     if (estado.fase === 'jugando') {
       estado.restanteS = Math.max(0, Math.ceil((finEn - Date.now()) / 1000));
       estado.turno.quedan = Math.max(0, Math.ceil((limite - Date.now()) / 1000));
+      estado.turno.autoFinEn = autoFin ? Math.max(0, Math.ceil((autoFin - Date.now()) / 1000)) : null;
     }
     enviar('estado', estado);
   }
@@ -476,6 +487,23 @@ function servidorDemo() {
   function fijarFase(fase, extraMs = 0) {
     estado.turno.fase = fase;
     limite = Date.now() + extraMs + reglas.turno_segundos * 1000;
+    autoFin = null;
+    const j = turnoDe();
+    const c = casillas[j.posicion];
+    estado.turno.puedeComprar = fase === 'decidir' && COMPRABLES.includes(c.tipo) &&
+      !estado.propiedades[c.id] && j.dinero >= c.precio;
+    if (fase === 'decidir' && !estado.turno.puedeComprar) {
+      autoFin = Date.now() + 2000;
+      luego(2000, siguiente);
+    } else if (fase === 'decidir' && j.id !== YO) {
+      luego(2200, () => (Math.random() < 0.7 ? comprar(j) : siguiente()));
+    } else if (fase !== 'animando') {
+      // Si no haces nada en 40 s, se juega solo (como en el servidor)
+      luego(j.id === YO ? reglas.turno_segundos * 1000 : 2500, () => {
+        if (estado.turno.fase === 'tirar' || estado.turno.fase === 'carcel') tirar(j);
+        else siguiente();
+      });
+    }
     emitirEstado();
   }
 
@@ -493,33 +521,46 @@ function servidorDemo() {
       emitirEstado();
       return;
     }
+    if (!estado || estado.fase !== 'jugando') return responder(false, 'La partida no está en marcha');
+    const yo = buscar(YO);
     if (ev === 'tirar') {
-      if (!esMiTurno('tirar')) return enviar('resultado', { ok: false, msg: 'No es tu turno' });
-      const r = tirar(buscar(YO));
-      return enviar('resultado', { ok: true, msg: `Has sacado ${r.d1} + ${r.d2}` });
+      if (!esMiTurno('tirar', 'carcel')) return responder(false, 'No es tu turno');
+      return responder(true, tirar(yo));
+    }
+    if (ev === 'comprar') {
+      if (!esMiTurno('decidir') || !estado.turno.puedeComprar) return responder(false, 'Ahora no puedes comprar');
+      return responder(true, comprar(yo));
     }
     if (ev === 'pasar') {
-      if (!esMiTurno('decidir')) return enviar('resultado', { ok: false, msg: 'Ahora no puedes pasar' });
-      enviar('resultado', { ok: true, msg: '' });
+      if (!esMiTurno('decidir')) return responder(false, 'Ahora no puedes pasar');
+      responder(true);
       return siguiente();
     }
-    enviar('resultado', { ok: false, msg: 'El modo demo todavía no simula esta acción' });
+    if (ev === 'pagar_salida') {
+      if (!esMiTurno('carcel')) return responder(false, 'No estás en Sin batería');
+      pagar(yo, null, 50, 'Salir de Sin batería');
+      salir(yo, 'paga 50 €');
+      fijarFase('tirar');
+      return responder(true, 'Has salido de Sin batería: ahora tira');
+    }
+    if (ev === 'usar_powerbank') return responder(false, 'No tienes powerbank');
+    responder(false, 'Esto no se puede hacer');
   }
 
   function empezar() {
     const nombre = buscar(YO).nombre;
     estado = structuredClone(EJEMPLO);
     buscar(YO).nombre = nombre;
-    buscar(YO).enCarcel = false; // F1: empezamos fuera de Sin batería para probar TIRAR
     finEn = Date.now() + estado.restanteS * 1000;
     setInterval(emitirEstado, 1000);
-    empezarTurno(buscar('j1'));
+    // Como en el ejemplo: Ian está en Sutton (libre) decidiendo
+    fijarFase('decidir');
   }
 
   function empezarTurno(j) {
-    estado.turno = { jugadorId: j.id, fase: 'tirar', quedan: reglas.turno_segundos, puedeComprar: false };
-    fijarFase('tirar');
-    luego(j.id === YO ? reglas.turno_segundos * 1000 : 3000, () => tirar(j));
+    estado.turno = { jugadorId: j.id, fase: 'tirar', quedan: reglas.turno_segundos, puedeComprar: false, autoFinEn: null };
+    aviso(`Turno de ${j.ficha} ${j.nombre}`);
+    fijarFase(j.enCarcel ? 'carcel' : 'tirar');
   }
 
   function siguiente() {
@@ -527,21 +568,86 @@ function servidorDemo() {
     empezarTurno(estado.jugadores[(i + 1) % estado.jugadores.length]);
   }
 
+  function pagar(de, a, importe, motivo) {
+    if (de) de.dinero -= importe;
+    if (a) a.dinero += importe;
+    enviar('pago', { de: de ? de.id : null, a: a ? a.id : null, importe, motivo });
+  }
+
+  function salir(j, como) {
+    j.enCarcel = false;
+    intentos = 0;
+    aviso(`🔋 ${j.nombre} sale de Sin batería: ${como}`);
+  }
+
+  /** Devuelve el mensaje de "resultado", como el servidor. */
   function tirar(j) {
     const d1 = dado();
     const d2 = dado();
+    if (j.enCarcel) {
+      if (d1 === d2) { salir(j, '¡dobles!'); mover(j, d1, d2, d1 + d2); return `${d1} + ${d2}: ¡dobles! Sales de Sin batería`; }
+      intentos++;
+      if (intentos >= 3) {
+        pagar(j, null, 50, 'Salir de Sin batería');
+        salir(j, 'paga 50 € (tercer turno)');
+        mover(j, d1, d2, d1 + d2);
+        return `${d1} + ${d2}: tercer turno, pagas 50 € y sales`;
+      }
+      mover(j, d1, d2, 0);
+      return `${d1} + ${d2}: no son dobles, sigues sin batería`;
+    }
+    mover(j, d1, d2, d1 + d2);
+    return `Has sacado ${d1} + ${d2}`;
+  }
+
+  function mover(j, d1, d2, pasos) {
     const desde = j.posicion;
-    const hasta = (desde + d1 + d2) % casillas.length;
+    const hasta = (desde + pasos) % N;
     enviar('dados', { jugadorId: j.id, d1, d2, dobles: d1 === d2, desde, hasta });
-    const ms = (d1 + d2) * 150 + 1200;
+    const ms = pasos * 150 + 1200;
     fijarFase('animando', ms);
     luego(ms, () => {
+      if (!pasos) { aviso(`${j.nombre} sigue sin batería (${intentos}/3)`); return siguiente(); }
       j.posicion = hasta;
-      if (desde + d1 + d2 >= casillas.length) j.dinero += casillas[0].cobro;
-      fijarFase('decidir');
-      luego(j.id === YO ? reglas.turno_segundos * 1000 : 1500, siguiente);
+      if (desde + pasos >= N) {
+        pagar(null, j, casillas[0].cobro, casillas[0].nombre);
+        aviso(`${j.nombre} pasa por la Salida y cobra ${casillas[0].cobro} €`);
+      }
+      aplicar(j, casillas[hasta]);
     });
-    return { d1, d2 };
+  }
+
+  function aplicar(j, c) {
+    aviso(`${j.nombre} cae en ${c.emoji} ${c.nombre}`);
+    const p = estado.propiedades[c.id];
+    if (COMPRABLES.includes(c.tipo) && p && p.dueno !== j.id) {
+      const dueno = buscar(p.dueno);
+      const importe = c.alquiler || reglas.alquiler_transporte[0];
+      pagar(j, dueno, importe, `Alquiler de ${c.nombre}`);
+      aviso(`${j.nombre} paga ${importe} € a ${dueno.nombre} por ${c.nombre}`);
+    } else if (c.tipo === 'impuesto') {
+      pagar(j, null, c.importe, c.nombre);
+      aviso(`${j.nombre} paga ${c.importe} € (${c.nombre})`);
+    } else if (c.tipo === 'carta') {
+      const texto = 'Bizum de un amigo: +50 € (carta de prueba)';
+      enviar('carta', { jugadorId: j.id, mazo: c.mazo, texto });
+      pagar(null, j, 50, texto);
+    } else if (c.tipo === 've_carcel') {
+      j.posicion = 10;
+      j.enCarcel = true;
+      aviso(`📵 ${j.nombre} se queda sin batería`);
+    }
+    fijarFase('decidir');
+  }
+
+  function comprar(j) {
+    const c = casillas[j.posicion];
+    pagar(j, null, c.precio, `Compra de ${c.nombre}`);
+    estado.propiedades[c.id] = { dueno: j.id, nivel: 0 };
+    enviar('compra', { jugadorId: j.id, casilla: c.id });
+    aviso(`${j.ficha} ${j.nombre} compra ${c.emoji} ${c.nombre} por ${c.precio} €`);
+    fijarFase('decidir');
+    return `Has comprado ${c.nombre}`;
   }
 
   setTimeout(() => enviar('connect'), 0);
