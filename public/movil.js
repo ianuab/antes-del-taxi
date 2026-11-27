@@ -217,7 +217,59 @@ function pintarDecidir(e, yo, t, quedan) {
   cuenta.classList.toggle('urgente', t.autoFinEn == null && quedan <= 10);
 }
 
+// ---------- Mis locales (sin botón Reformar) ----------
+function alquilerActual(c, p, props, yoId) {
+  const R = S.tablero.reglas;
+  const casillas = S.tablero.casillas;
+  const cuantos = (tipo) => casillas.filter((o) => o.tipo === tipo && props[o.id] && props[o.id].dueno === yoId).length;
+  if (c.tipo === 'local') {
+    if (p.nivel > 0 && R.reformas[p.nivel - 1]) return euros(c.alquiler * R.reformas[p.nivel - 1].x);
+    const grupo = casillas.filter((o) => o.grupo === c.grupo);
+    const completo = grupo.every((o) => props[o.id] && props[o.id].dueno === yoId);
+    return euros(c.alquiler * (completo ? R.grupo_completo_x : 1));
+  }
+  if (c.tipo === 'transporte') return euros(R.alquiler_transporte[Math.max(0, cuantos('transporte') - 1)]);
+  return `dados × ${R.multiplicador_servicio[Math.max(0, cuantos('servicio') - 1)]}`;
+}
+
+function detalleLocal(c, props, yoId) {
+  const casillas = S.tablero.casillas;
+  if (c.tipo !== 'local') {
+    const total = casillas.filter((o) => o.tipo === c.tipo).length;
+    const mios = casillas.filter((o) => o.tipo === c.tipo && props[o.id] && props[o.id].dueno === yoId).length;
+    return `${mios} de ${total} ${c.tipo === 'transporte' ? 'transportes' : 'servicios'}`;
+  }
+  const grupo = S.tablero.grupos[c.grupo];
+  const delGrupo = casillas.filter((o) => o.grupo === c.grupo);
+  const mios = delGrupo.filter((o) => props[o.id] && props[o.id].dueno === yoId).length;
+  return mios === delGrupo.length ? `${grupo.nombre} completo: alquiler doble` : `${mios} de ${delGrupo.length} en ${grupo.nombre}`;
+}
+
+function pintarMisLocales(e, yo) {
+  const props = e.propiedades || {};
+  const mios = Object.entries(props)
+    .filter(([, p]) => p.dueno === yo.id)
+    .map(([id, p]) => ({ c: S.tablero.casillas[id], p }))
+    .filter((x) => x.c)
+    .sort((a, b) => a.c.id - b.c.id);
+  $('#mis-locales-n').textContent = mios.length;
+  const items = mios.map(({ c, p }) => {
+    const li = crear('li');
+    const grupo = c.grupo && S.tablero.grupos[c.grupo];
+    if (grupo) li.style.setProperty('--grupo', grupo.color);
+    const textos = crear('div', 'll-textos');
+    textos.append(crear('span', 'll-nombre', c.nombre), crear('span', 'll-detalle', detalleLocal(c, props, yo.id)));
+    const alquiler = crear('span', 'll-alquiler', alquilerActual(c, p, props, yo.id));
+    alquiler.append(crear('small', null, 'de alquiler'));
+    li.append(crear('span', 'll-franja'), crear('span', 'll-emoji', c.emoji), textos, alquiler);
+    return li;
+  });
+  if (!items.length) items.push(crear('li', 'vacio', 'Todavía no tienes locales: cómpralos cuando caigas en uno libre.'));
+  $('#lista-locales').replaceChildren(...items);
+}
+
 function pintarJuego(e, yo) {
+  pintarMisLocales(e, yo);
   // Barra superior
   $('.barra').style.setProperty('--color', yo.color);
   pintarChip($('#yo-ficha'), yo);
@@ -263,8 +315,10 @@ function pintarJuego(e, yo) {
       pintarChip($('#otro-ficha'), otro);
       $('#otro-nombre').textContent = otro.nombre;
       const espera = t.fase !== 'animando';
-      $('#otro-quedan').textContent = espera ? quedan : '…';
-      $('#otro-quedan').parentElement.classList.toggle('urgente', espera && quedan <= 10);
+      const cuenta = $('#otro-cuenta');
+      cuenta.textContent = espera ? `${quedan} s` : 'Moviendo ficha…';
+      cuenta.classList.toggle('pequena', !espera);
+      cuenta.classList.toggle('urgente', espera && quedan <= 10);
     }
   }
   for (const b of document.querySelectorAll('.zona-accion button')) b.disabled = S.enviando;

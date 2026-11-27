@@ -360,6 +360,7 @@ function pintarRanking(e) {
 
   const filas = orden.map((j) => {
     const li = crear('li');
+    li.dataset.id = j.id;
     li.style.setProperty('--color', j.color);
     li.classList.toggle('es-turno', !!e.turno && e.turno.jugadorId === j.id);
     li.classList.toggle('arruinado', !!j.arruinado);
@@ -373,10 +374,130 @@ function pintarRanking(e) {
     if (j.arruinado) detalles.splice(0, detalles.length, 'En bancarrota');
     textos.append(crear('span', 'r-detalle', detalles.join(', ')));
 
-    li.append(chipFicha(j), textos, crear('span', 'r-dinero', euros(j.patrimonio ?? j.dinero)));
+    // El número grande es el patrimonio (decide quién gana) y cuenta poco a poco al cambiar
+    const c = contador(j.id, j.patrimonio ?? j.dinero);
+    li.classList.toggle('sube', c.enCurso && c.hasta > c.desde);
+    li.classList.toggle('baja', c.enCurso && c.hasta < c.desde);
+    li.append(chipFicha(j), textos, crear('span', 'r-dinero', euros(c.valor)));
     return li;
   });
   $('#ranking').replaceChildren(...filas);
+}
+
+// ---------- Contador animado del dinero ----------
+const MS_CONTADOR = 1000;
+const contadores = new Map(); // jugadorId → { desde, hasta, t0 }
+let rafContadores = null;
+
+function valorContador(c) {
+  const p = Math.min(1, (performance.now() - c.t0) / MS_CONTADOR);
+  return Math.round(c.desde + (c.hasta - c.desde) * (1 - (1 - p) ** 3));
+}
+
+/** Valor que hay que enseñar ahora mismo: cuenta poco a poco hasta el valor nuevo. */
+function contador(id, valor) {
+  let c = contadores.get(id);
+  if (!c) {
+    c = { desde: valor, hasta: valor, t0: 0 };
+    contadores.set(id, c);
+  } else if (c.hasta !== valor) {
+    c.desde = valorContador(c);
+    c.hasta = valor;
+    c.t0 = performance.now();
+    animarContadores();
+  }
+  return { ...c, valor: valorContador(c), enCurso: performance.now() - c.t0 < MS_CONTADOR };
+}
+
+function animarContadores() {
+  if (rafContadores) return;
+  const paso = () => {
+    let quedan = false;
+    for (const [id, c] of contadores) {
+      const enCurso = performance.now() - c.t0 < MS_CONTADOR;
+      const li = document.querySelector(`#ranking li[data-id="${id}"]`);
+      if (li) {
+        li.querySelector('.r-dinero').textContent = euros(valorContador(c));
+        li.classList.toggle('sube', enCurso && c.hasta > c.desde);
+        li.classList.toggle('baja', enCurso && c.hasta < c.desde);
+      }
+      if (enCurso) quedan = true;
+    }
+    rafContadores = quedan ? requestAnimationFrame(paso) : null;
+  };
+  rafContadores = requestAnimationFrame(paso);
+}
+
+// ---------- Confeti y monedas ----------
+const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function centroDe(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+/** Punto de la pantalla de un jugador (su fila del ranking) o de la banca (el logo). */
+function puntoDe(jugadorId) {
+  const chip = jugadorId && document.querySelector(`#ranking li[data-id="${jugadorId}"] .chip-ficha`);
+  return centroDe(chip || $('#centro .placa'));
+}
+
+function confeti(x, y, colores, n = 80) {
+  if (sinMovimiento()) return;
+  const capa = $('#efectos');
+  const escala = Math.min(innerWidth, innerHeight) / 900;
+  for (let i = 0; i < n; i++) {
+    const p = crear('span', 'confeti');
+    p.style.setProperty('--c', colores[i % colores.length]);
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    capa.append(p);
+    const ang = Math.random() * Math.PI * 2;
+    const v = (110 + Math.random() * 280) * escala;
+    const dx = Math.cos(ang) * v;
+    const dy = Math.sin(ang) * v - 170 * escala;
+    const giro = (Math.random() - 0.5) * 1080;
+    p.animate([
+      { transform: 'translate(0, 0) rotate(0deg) scale(.4)', opacity: 1 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(${giro / 2}deg) scale(1)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${dx * 1.3}px, ${dy + 340 * escala}px) rotate(${giro}deg) scale(.9)`, opacity: 0 },
+    ], { duration: 1500 + Math.random() * 800, easing: 'cubic-bezier(.2, .7, .4, 1)' }).onfinish = () => p.remove();
+  }
+}
+
+function monedas(deId, aId, importe) {
+  if (sinMovimiento() || !$('#pantalla-partida').classList.contains('activa')) return;
+  const capa = $('#efectos');
+  const o = puntoDe(deId);
+  const d = puntoDe(aId);
+  const dx = d.x - o.x;
+  const dy = d.y - o.y;
+  const arco = -Math.min(240, 90 + Math.hypot(dx, dy) * 0.25);
+  const n = Math.min(10, Math.max(3, Math.round(importe / 40)));
+  for (let i = 0; i < n; i++) {
+    const m = crear('span', 'moneda', '€');
+    m.style.left = `${o.x}px`;
+    m.style.top = `${o.y}px`;
+    capa.append(m);
+    const lio = (Math.random() - 0.5) * 70;
+    m.animate([
+      { transform: 'translate(0, 0) scale(.3)', opacity: 0 },
+      { transform: `translate(${lio}px, ${lio / 2}px) scale(1)`, opacity: 1, offset: 0.1 },
+      { transform: `translate(${dx / 2 + lio}px, ${dy / 2 + arco}px) scale(1.3)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.8)`, opacity: 1, offset: 0.92 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.3)`, opacity: 0 },
+    ], { duration: 1150, delay: i * 75, easing: 'ease-in-out', fill: 'backwards' }).onfinish = () => m.remove();
+  }
+  const texto = crear('span', 'importe-volando', euros(importe));
+  texto.style.left = `${o.x + dx / 2}px`;
+  texto.style.top = `${o.y + dy / 2 + arco}px`;
+  capa.append(texto);
+  texto.animate([
+    { transform: 'translate(-50%, -20%) scale(.6)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.2 },
+    { transform: 'translate(-50%, -60%) scale(1)', opacity: 1, offset: 0.75 },
+    { transform: 'translate(-50%, -140%) scale(.9)', opacity: 0 },
+  ], { duration: 1700, easing: 'ease-out' }).onfinish = () => texto.remove();
 }
 
 function pintarPartida(e) {
@@ -567,6 +688,13 @@ function onDados(d) {
 function onCompra(d) {
   const comprador = jugador(d.jugadorId);
   if (!comprador) return;
+  const c = S.tablero.casillas[d.casilla];
+  const grupo = c && c.grupo && S.tablero.grupos[c.grupo];
+  const el = S.casillas[d.casilla];
+  if (el) {
+    const { x, y } = centroDe(el);
+    confeti(x, y, [grupo ? grupo.color : '#ffd23c', comprador.color, '#ffd23c', '#ffffff']);
+  }
   if (S.carta.clave === `${d.jugadorId}:${d.casilla}`) {
     S.carta.comprada = d.casilla;
     ponerEstadoCarta(`¡Comprado por ${comprador.ficha} ${comprador.nombre}!`, comprador, true);
@@ -574,8 +702,8 @@ function onCompra(d) {
 }
 
 function onPago(d) {
-  // F3: monedas volando y contador animado
   S.carta.ultimoPago = { ...d, t: Date.now() };
+  monedas(d.de, d.a, d.importe); // el contador del ranking se anima solo al llegar el "estado"
 }
 
 function onCarta(d) {

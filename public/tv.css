@@ -635,6 +635,48 @@ button { font: inherit; }
   white-space: nowrap;
 }
 
+/* Dinero que cambia: destello verde o rojo mientras cuenta */
+.ranking li.sube .r-dinero { color: var(--lliure); }
+.ranking li.baja .r-dinero { color: #ff8080; }
+.turno-reloj.urgente span { animation: tic 1s ease-in-out infinite; }
+@keyframes tic { 15% { transform: scale(1.25); } }
+
+/* ---------- Efectos: confeti y monedas ---------- */
+.efectos { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.confeti {
+  position: absolute;
+  width: .75rem;
+  height: 1.15rem;
+  margin: -.575rem 0 0 -.375rem;
+  border-radius: 2px;
+  background: var(--c);
+}
+.moneda {
+  position: absolute;
+  width: 2rem;
+  height: 2rem;
+  margin: -1rem 0 0 -1rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3b0, var(--taxi) 45%, #c9970f);
+  box-shadow: 0 0 0 2px #7a5a00, 0 .3rem .8rem rgba(0, 0, 0, .5);
+  color: #6b4d00;
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 900;
+  font-size: 1rem;
+}
+.importe-volando {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 900;
+  font-size: 1.6rem;
+  color: var(--taxi);
+  text-shadow: 0 .15rem 0 #000, 0 0 1rem rgba(0, 0, 0, .8);
+  white-space: nowrap;
+}
+
 /* ============================================================
    4. Final (F4)
    ============================================================ */

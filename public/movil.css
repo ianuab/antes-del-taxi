@@ -228,6 +228,7 @@ button, input { font: inherit; }
   font-size: 2.6rem;
   font-variant-numeric: tabular-nums;
 }
+.cuenta-grande.pequena { font-size: 1.3rem; color: var(--suave); }
 #panel-tirar { gap: 2.4rem; }
 #panel-decidir .boton, #panel-carcel .boton { max-width: 22rem; }
 #panel-carcel { gap: .8rem; }
@@ -303,6 +304,49 @@ button, input { font: inherit; }
 }
 
 .mi-casilla { margin: 0; text-align: center; color: var(--suave); font-weight: 700; min-height: 1.4em; }
+
+/* Mis locales */
+.mis-locales { border-radius: 1.1rem; background: var(--casilla); }
+.mis-locales summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .85rem 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+.mis-locales summary::-webkit-details-marker { display: none; }
+.mis-locales summary::after { content: '▾'; margin-left: auto; color: var(--suave); }
+.mis-locales[open] summary::after { content: '▴'; }
+.contador-locales { padding: .05rem .55rem; border-radius: 999px; background: var(--taxi); color: var(--negro); font-size: .9rem; }
+.lista-locales {
+  list-style: none;
+  margin: 0;
+  padding: 0 .7rem .8rem;
+  display: grid;
+  gap: .5rem;
+  max-height: 42dvh;
+  overflow: auto;
+}
+.lista-locales li {
+  display: grid;
+  grid-template-columns: .45rem 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .6rem;
+  padding: .5rem .8rem .5rem 0;
+  border-radius: .8rem;
+  background: var(--casilla-claro);
+  overflow: hidden;
+}
+.lista-locales .vacio { display: block; padding: .6rem .8rem; color: var(--suave); background: none; }
+.ll-franja { align-self: stretch; background: var(--grupo, var(--suave)); }
+.ll-emoji { font-size: 1.5rem; text-align: center; }
+.ll-textos { display: flex; flex-direction: column; min-width: 0; }
+.ll-nombre { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ll-detalle { color: var(--suave); font-size: .85rem; }
+.ll-alquiler { text-align: right; font-family: 'Unbounded', sans-serif; font-weight: 700; font-size: 1rem; white-space: nowrap; }
+.ll-alquiler small { display: block; font-family: 'Manrope', sans-serif; font-weight: 700; font-size: .7rem; color: var(--suave); }
 
 /* ============================================================
    4. Final
