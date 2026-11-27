@@ -424,7 +424,26 @@ function escuchar(socket) {
   socket.on('pago', onPago);
   socket.on('carta', onCarta);
   socket.on('compra', onCompra);
-  socket.on('fin', () => mostrar('fin')); // F4
+  socket.on('fin', onFin);
+}
+
+function onFin(r) {
+  mostrar('fin');
+  if (!r || !Array.isArray(r.ranking) || !S.yo) return;
+  const yo = r.ranking.find((j) => j.id === S.yo.jugadorId);
+  if (!yo) return;
+  const g = r.ganador || r.ranking[0];
+  const u = r.ultimo || r.ranking[r.ranking.length - 1];
+  const gano = yo.id === g.id;
+  const ultimo = !gano && u && yo.id === u.id;
+  $('#fin-emoji').textContent = gano ? '🏆' : ultimo ? '😬' : '🚕';
+  $('#titulo-fin').textContent = gano ? '¡Has ganado!' : `Has quedado ${yo.puesto}º de ${r.ranking.length}`;
+  const reto = $('#fin-reto');
+  reto.textContent = gano ? 'Eliges el primer sitio de la noche' : ultimo ? 'Te toca cumplir la consecuencia pactada' : '';
+  reto.classList.toggle('ultimo', ultimo);
+  $('#fin-nota').textContent = `${gano ? 'Tu' : `Gana ${g.ficha} ${g.nombre}. Tu`} patrimonio: ${euros(yo.patrimonio ?? yo.dinero)}. ¡Al taxi!`;
+  if (!S.finVibrado) vibrar(gano ? [200, 100, 200, 100, 500] : [300]);
+  S.finVibrado = true;
 }
 
 function configurarBotones() {

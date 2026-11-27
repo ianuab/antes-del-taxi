@@ -109,7 +109,15 @@
 
     <!-- 4. Final (F4) -->
     <section id="pantalla-final" class="pantalla" aria-labelledby="titulo-final">
-      <h1 id="titulo-final" class="pregunta">¡Ha llegado el taxi!</h1>
+      <div class="taxi-llega" aria-hidden="true">🚕</div>
+      <h1 id="titulo-final" class="final-titulo">¡Ha llegado el taxi!</h1>
+      <ol id="podio" class="podio"></ol>
+      <div class="final-retos">
+        <p id="final-ganador" class="reto reto-ganador"></p>
+        <p id="final-ultimo" class="reto reto-ultimo"></p>
+      </div>
+      <ol id="final-resto" class="final-resto"></ol>
+      <button type="button" id="btn-otra" class="boton boton-borde">Otra partida</button>
     </section>
   </main>
 

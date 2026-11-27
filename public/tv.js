@@ -240,6 +240,7 @@ function animarMovimiento(d) {
       f.casilla = (d.desde + paso) % n;
       if (S.estado) pintarFichas(S.estado);
       reiniciarAnimacion(ficha, 'salto');
+      Sonido.paso();
     }, MS_PASO);
     S.saltos.set(id, reloj);
   }, MS_DADOS));
@@ -680,6 +681,7 @@ function onEstado(e) {
 
 function onDados(d) {
   cerrarCarta();
+  Sonido.dados();
   mostrarDados(d.d1, d.d2, true);
   animarMovimiento(d);
   evento(`${nombreDe(d.jugadorId)} saca ${d.d1} y ${d.d2}${d.dobles ? ': ¡dobles!' : ''}`);
@@ -691,6 +693,7 @@ function onCompra(d) {
   const c = S.tablero.casillas[d.casilla];
   const grupo = c && c.grupo && S.tablero.grupos[c.grupo];
   const el = S.casillas[d.casilla];
+  Sonido.compra();
   if (el) {
     const { x, y } = centroDe(el);
     confeti(x, y, [grupo ? grupo.color : '#ffd23c', comprador.color, '#ffd23c', '#ffffff']);
@@ -703,10 +706,12 @@ function onCompra(d) {
 
 function onPago(d) {
   S.carta.ultimoPago = { ...d, t: Date.now() };
+  Sonido.moneda();
   monedas(d.de, d.a, d.importe); // el contador del ranking se anima solo al llegar el "estado"
 }
 
 function onCarta(d) {
+  Sonido.carta();
   abrirCartaSuerte(d);
 }
 
@@ -731,8 +736,85 @@ function escuchar(socket) {
   socket.on('carta', onCarta);
   socket.on('aviso', (texto) => { if (S.estado && S.estado.fase === 'jugando') evento(texto); });
   socket.on('error_juego', onError);
-  socket.on('fin', () => mostrar('final')); // F4: podio
+  socket.on('fin', onFin);
 }
+
+// ============================================================
+// Final: podio
+// ============================================================
+
+function onFin(r) {
+  mostrar('final');
+  if (!r || !Array.isArray(r.ranking) || !r.ranking.length) return;
+  const primeraVez = !S.finPintado;
+  S.finPintado = true;
+
+  const podio = r.ranking.slice(0, 3).map((j) => {
+    const li = crear('li', `puesto-${j.puesto}`);
+    li.style.setProperty('--color', j.color);
+    const escalon = crear('div', 'podio-escalon');
+    escalon.append(crear('span', null, `${j.puesto}º`), crear('small', null, euros(j.patrimonio ?? j.dinero)));
+    li.append(chipFicha(j), crear('span', 'podio-nombre', j.nombre), escalon);
+    return li;
+  });
+  $('#podio').replaceChildren(...podio);
+
+  const g = r.ganador || r.ranking[0];
+  const u = r.ultimo || r.ranking[r.ranking.length - 1];
+  $('#final-ganador').textContent = `🥂 ${g.ficha} ${g.nombre} elige el primer sitio de la noche`;
+  $('#final-ultimo').textContent = u && u.id !== g.id ? `😬 ${u.ficha} ${u.nombre} cumple la consecuencia pactada` : '';
+  $('#final-resto').replaceChildren(...r.ranking.slice(3).map((j) =>
+    crear('li', null, `${j.puesto}º ${j.ficha} ${j.nombre}: ${euros(j.patrimonio ?? j.dinero)}`)));
+
+  if (primeraVez) {
+    Sonido.claxon();
+    Sonido.fanfarria();
+    setTimeout(() => confeti(innerWidth / 2, innerHeight * 0.42, [g.color, '#ffd23c', '#ffffff', '#45ff9a'], 170), 2400);
+  }
+}
+
+// ============================================================
+// Sonidos (Web Audio, sin archivos). Se activan con el primer clic.
+// ============================================================
+
+const Sonido = (() => {
+  let ctx = null;
+  const activar = () => {
+    try {
+      ctx = ctx || new AudioContext();
+      if (ctx.state === 'suspended') ctx.resume();
+    } catch { /* sin audio */ }
+  };
+  addEventListener('pointerdown', activar);
+  addEventListener('keydown', activar);
+
+  function tono(freq, ini, dur, { tipo = 'sine', vol = 0.14, hasta = null } = {}) {
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime + ini;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = tipo;
+    o.frequency.setValueAtTime(freq, t);
+    if (hasta) o.frequency.exponentialRampToValueAtTime(hasta, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  return {
+    dados() { for (let i = 0; i < 9; i++) tono(160 + Math.random() * 260, i * 0.07, 0.05, { tipo: 'square', vol: 0.05 }); },
+    paso() { tono(950, 0, 0.05, { tipo: 'triangle', vol: 0.07 }); },
+    compra() { [523, 659, 784, 1047].forEach((f, i) => tono(f, i * 0.08, 0.28, { tipo: 'triangle', vol: 0.12 })); },
+    moneda() { tono(1320, 0, 0.12, { vol: 0.09 }); tono(1760, 0.08, 0.22, { vol: 0.09 }); },
+    carta() { tono(380, 0, 0.3, { vol: 0.1, hasta: 950 }); },
+    turno() { tono(660, 0, 0.12, { vol: 0.07 }); tono(880, 0.1, 0.16, { vol: 0.07 }); },
+    claxon() { [0, 0.34].forEach((ini) => { tono(392, ini, 0.26, { tipo: 'square', vol: 0.06 }); tono(494, ini, 0.26, { tipo: 'square', vol: 0.06 }); }); },
+    fanfarria() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tono(f, 1 + i * 0.14, 0.32, { tipo: 'triangle', vol: 0.12 })); },
+  };
+})();
 
 // ============================================================
 // Pantalla de configuración
@@ -783,6 +865,10 @@ function configurarPantallas() {
     b.addEventListener('click', () => crearSala(Number(b.dataset.minutos)));
   }
   $('#btn-empezar').addEventListener('click', () => S.socket && S.socket.emit('empezar'));
+  $('#btn-otra').addEventListener('click', () => {
+    sessionStorage.removeItem(CLAVE_SALA);
+    location.reload();
+  });
 }
 
 // ============================================================
